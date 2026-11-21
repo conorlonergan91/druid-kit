@@ -267,3 +267,12 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
   only as `party` steps with a group (v16).
 - Flights over the tram: the Stormwind <-> Ironforge gryphon when both paths are known (v11). One `fly` step may
   chain through known regular flight points (v11).
+
+## Added in v20 (21 Nov, player: "I'm not high enough level to learn the omelette recipe. Check this first")
+- Before a step tells the player to learn, use, buy or make anything (recipe, item, trainer rank, spell), check its
+  requirements against his state: character level, profession skill and rank, class and faction. Read them from a
+  Forever source (wowhead.com/forever, a Forever profession guide) or the item's tooltip data, and record the fact.
+- If a requirement isn't met, the step says what is missing and when it will be met ("needs Cooking 75, you have 66:
+  cook other food first"), and the item stays in the bank or bags. If it can't be checked, the step says so.
+- Example: Recipe: Breakfast Omelette (Forever) needs Cooking 75; it makes a camping feast (Small Egg + 4 Mild
+  Spices, needs a cooking fire, shares the camping cooldown).

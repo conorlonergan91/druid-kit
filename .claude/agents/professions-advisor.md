@@ -20,3 +20,6 @@ tools: Read, Edit, Write, Bash
   (77.5, 52.7) and (78.5, 52.9); coordcheck before use.
 - The save holds only the recipes he knows (ClaudeProgress `recipes`, read when a profession window opens).
   Trainer and vendor recipe lists are not recorded yet: that is a feature request for the feedback triager.
+- Check every recipe's requirements (Cooking or other skill rank, and character level) against the save before a
+  step says "learn" or "make" (RULES v20). A recipe the player can't learn yet stays in the bank, with the skill it
+  needs in the step text.
