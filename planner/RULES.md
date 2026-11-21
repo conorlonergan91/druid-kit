@@ -276,3 +276,11 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
   cook other food first"), and the item stays in the bank or bags. If it can't be checked, the step says so.
 - Example: Recipe: Breakfast Omelette (Forever) needs Cooking 75; it makes a camping feast (Small Egg + 4 Mild
   Spices, needs a cooking fire, shares the camping cooldown).
+
+## Added in v21 (21 Nov, player asked about Forever's "trivial" dungeon XP rule)
+- Dungeon kill XP (Forever hotfix 14 Nov, replacing the 13 Nov "trivial to anyone" rule): a dungeon kill gives the
+  whole party zero XP when any member is more than 12 levels above that enemy. Otherwise each player gets the
+  Classic Era result for their own level (party XP penalty reverted to the Classic rule on 8 Oct). Quest XP is not
+  affected. Sources: Wowhead news 383880 (13 Nov), outputlag / halfbakedwarcraft / timesaver.gg (14 Nov change).
+- So a group with a much higher friend: count kill XP only for enemies within 12 levels of that friend; plan quest XP
+  as normal. Example: friend at 38 -> enemies of level 25 or lower give nobody XP.
