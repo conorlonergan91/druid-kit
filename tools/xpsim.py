@@ -41,7 +41,8 @@ def run(route_path, level, xp, done=()):
                 rows.append((n, sec["title"], d, st.get("name"), 0, "done", lv))
                 continue
             f = rk.quest(q) if q else None
-            if d == "accept" and f and f["min"] > int(lv):
+            # min_ok: the player has seen the game offer it at a lower level (QuestieDB's Classic minimum is too high)
+            if d == "accept" and f and f["min"] > int(lv) and not st.get("min_ok"):
                 errors.append(f"step {n}: {st.get('name')} needs level {f['min']}, projected {lv:.2f}")
             if d == "turnin" and f:
                 ql, raw = rk.quest_xp_entry(q) or (0, 0)
