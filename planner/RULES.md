@@ -284,3 +284,8 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
   affected. Sources: Wowhead news 383880 (13 Nov), outputlag / halfbakedwarcraft / timesaver.gg (14 Nov change).
 - So a group with a much higher friend: count kill XP only for enemies within 12 levels of that friend; plan quest XP
   as normal. Example: friend at 38 -> enemies of level 25 or lower give nobody XP.
+
+## Added in v22 (22 Nov, player: "I do have Cure Poison and you're missing Feral Charge")
+- Never say a spell is missing from `DruidKitDB.knownSpells`: it holds only bar-layout spells, from the last check.
+  Read `ClaudeProgressDB[char].spellbook` (every spellbook spell, saved since 22 Nov). If it isn't there yet, ask the
+  player to /reload once, or say plainly that it can't be checked.
