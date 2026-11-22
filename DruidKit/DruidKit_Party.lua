@@ -7,13 +7,13 @@
 --   Poison / curse: big "P" / "C" button on the portrait pulses: click it to cure.
 --   Missing Mark of the Wild: "!" button on the portrait.  Aggro on a non-tank: "AGGRO" tag.
 --   Low health: "LOW 42%". Critical (under 30%): "!! 25%" and the whole card pulses white. Dead: "DEAD".
---   /dk party test · /dk party on|off · /dk party size small|normal|big · /dk unlock to move
+--   /dk party test · /dk party on|off · /dk party size compact|small|normal|big · drag the title strip to move
 
 local ORANGE, LEAF = { 1, 0.49, 0.04 }, { 0.5, 0.83, 0.36 }
 local PORTRAIT, BTN, BTN_GAP, MAX_BTNS = 84, 34, 3, 7
 local CARD_W = 12 + PORTRAIT + 8 + 12 + MAX_BTNS * BTN + (MAX_BTNS - 1) * BTN_GAP + 12
 local CARD_H, PET_H, GAP = 116, 20, 8
-local SIZES = { small = 0.8, normal = 1.0, big = 1.2 }
+local SIZES = { compact = 0.65, small = 0.8, normal = 1.0, big = 1.2 }
 local COLS, ROWS, HEADER_H = 1, 5, 26        -- one column (you on top) so it fits the left third at a readable size
 local BARK, GOLD = { 0.45, 0.32, 0.16 }, { 0.85, 0.68, 0.3 }
 local RESTO_BG = "Interface\\TalentFrame\\DruidRestoration-TopLeft"
@@ -688,7 +688,19 @@ local function build()
   end
   local ic = hd:CreateTexture(nil, "ARTWORK"); ic:SetSize(16, 16); ic:SetPoint("LEFT", 8, 0); ic:SetTexture("Interface\\Icons\\Spell_Nature_Rejuvenation"); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   local tt = text(hd, 13); tt:SetPoint("LEFT", ic, "RIGHT", 6, 0); tt:SetText("Party"); tt:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-  local hint = text(hd, 13); hint:SetPoint("RIGHT", -10, 0); hint:SetText("click a button to cast it on that person"); hint:SetTextColor(0.75, 0.75, 0.65)
+  local hint = text(hd, 13); hint:SetPoint("RIGHT", -10, 0); hint:SetText("drag here to move"); hint:SetTextColor(0.75, 0.75, 0.65)
+  -- Drag the title strip to move the view (22 Nov: it covered the chat). Out of combat only; the spot is saved.
+  hd:EnableMouse(true); hd:RegisterForDrag("LeftButton")
+  hd:SetScript("OnDragStart", function()
+    if InCombatLockdown() then say("move the party view after combat.") return end
+    container:StartMoving(); container.dragging = true
+  end)
+  hd:SetScript("OnDragStop", function()
+    if not container.dragging then return end
+    container:StopMovingOrSizing(); container.dragging = nil
+    if DruidKitPos then DruidKitPos.save(container, "party") end
+  end)
+  container.header = hd
   if DruidKitPos then DruidKitPos.place(container, "party") end
   container:SetMovable(true); container:SetClampedToScreen(true)
   container:Hide()
@@ -768,6 +780,6 @@ function DruidKit_PartyCommand(arg)
   elseif a == "reset" then
     if DruidKitPos then DruidKitPos.reset("party") end
   else
-    say("/dk party test · on · off · size small|normal|big · reset")
+    say("/dk party test · on · off · size compact|small|normal|big · reset · drag the title strip to move")
   end
 end

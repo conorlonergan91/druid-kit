@@ -52,7 +52,7 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk pack [off]` | Dungeon packing in Bank check on or off. |
 | `/dk go` (`/dk goto`) | Open or close Go to. |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
-| `/dk party test\|on\|off\|size small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
+| `/dk party test\|on\|off\|size compact\|small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
 | `/dk catchup [LEVEL\|NAME]` | Catch-up target: a level, a friend or guild member by name, or blank for your highest friend. |
 | `/dk tracker on\|off`, `/dk hud on\|off`, `/dk rest on\|off` | Show or hide the helper panels. |
 | `/dk unlock` / `/dk lock` | Show the helper panels and party preview so you can drag them / lock them again. |
@@ -389,7 +389,7 @@ pins (bank, auction house, flight master, innkeeper, mailbox, Waylaid Crate camp
 
 ## Party view
 
-**Open:** shows by itself in a party (`/dk party on|off`). `/dk party test` shows a preview of 5 copies of you;
+**Open:** shows by itself in a party (`/dk party on|off`). `/dk party test` shows a preview of 5 copies of you; drag the title strip to move it (out of combat);
 `/dk unlock` lets you drag it.
 
 **What it does:** a card per person (you, party, pets): portrait, health and mana bars with numbers, your Rejuvenation

@@ -56,6 +56,22 @@ check(P.h * normal <= 768 * 0.85 + 0.01, "16:9: normal fits the screen height", 
 small, big = g.sizeAt("small"), g.sizeAt("big")
 check(abs(small - 0.8 * normal) < 1e-6, "small is 0.8 times normal", small)
 check(normal < big <= 768 / P.h + 1e-6, "big is bigger, never taller than the screen", big)
+compact = g.sizeAt("compact")
+check(abs(compact - 0.65 * normal) < 1e-6, "compact is 0.65 times normal (22 Nov: the view covered the chat)", compact)
+L.execute(r"""
+moved, saved = 0, 0
+function P:StartMoving() moved = moved + 1 end
+function P:StopMovingOrSizing() end
+DruidKitPos = {save=function() saved = saved + 1 end, place=function() end}
+H = P.header
+COMBAT=true; H.on_OnDragStart(H); H.on_OnDragStop(H); COMBAT=false
+inCombatMoved = moved
+H.on_OnDragStart(H); H.on_OnDragStop(H)
+""")
+check(g.inCombatMoved == 0, "the title strip does not move the view in combat", g.inCombatMoved)
+check(g.moved == 1 and g.saved == 1, "dragging the title strip moves the view and saves the spot", (g.moved, g.saved))
+L.execute("DruidKitPos = nil")
+sizeAt_normal = g.sizeAt("normal")
 g.UH = 700
 check(g.sizeAt("normal") == 0.8, "a short screen keeps normal at 0.8 (readable text)", g.sizeAt(None))
 g.UH = 768
