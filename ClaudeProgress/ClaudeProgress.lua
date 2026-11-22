@@ -713,6 +713,42 @@ end
 
 -- full: open the quest log's headers and select each quest to read its rewards (logout and /claude only, never in
 -- combat). Otherwise the quest log is left alone and the last full pass's rewards are kept.
+-- Every spell in the spellbook (names, passive flag), so updates check what the player really knows (22 Nov: a stale
+-- "known spells" list made the planner say Cure Poison was missing).
+local function snapshotSpellbook()
+  local out = {}
+  if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo
+    and C_SpellBook.GetSpellBookItemName then
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    for t = 1, (safe(C_SpellBook.GetNumSpellBookSkillLines) or 0) do
+      local info = safe(C_SpellBook.GetSpellBookSkillLineInfo, t)
+      if type(info) == "table" then
+        for i = (info.itemIndexOffset or 0) + 1, (info.itemIndexOffset or 0) + (info.numSpellBookItems or 0) do
+          local name, sub = safe(C_SpellBook.GetSpellBookItemName, i, bank)
+          if name then
+            local passive = C_SpellBook.IsSpellBookItemPassive and safe(C_SpellBook.IsSpellBookItemPassive, i, bank)
+            table.insert(out, { name = name, rank = sub, tab = info.name, passive = passive and true or nil })
+          end
+        end
+      end
+    end
+  elseif GetNumSpellTabs and GetSpellTabInfo then
+    for t = 1, (safe(GetNumSpellTabs) or 0) do
+      local tab, _, offset, num = safe(GetSpellTabInfo, t)
+      for i = (offset or 0) + 1, (offset or 0) + (num or 0) do
+        local name, sub
+        if GetSpellBookItemName then name, sub = safe(GetSpellBookItemName, i, "spell") end
+        if not name and GetSpellName then name, sub = safe(GetSpellName, i, "spell") end
+        if name then
+          local passive = IsPassiveSpell and safe(IsPassiveSpell, i, "spell")
+          table.insert(out, { name = name, rank = sub, tab = tab, passive = passive and true or nil })
+        end
+      end
+    end
+  end
+  return out
+end
+
 local function snapshot(full)
   local key = (safe(UnitName, "player") or "unknown") .. "-" .. realmName()
   ClaudeProgressDB = ClaudeProgressDB or {}
@@ -748,6 +784,8 @@ local function snapshot(full)
   ClaudeProgressDB[key].completed = okC and done or { error = tostring(done) }
   local okT, travel = pcall(snapshotTravel)
   ClaudeProgressDB[key].travel = okT and travel or { error = tostring(travel) }
+  local okS, book = pcall(snapshotSpellbook)
+  ClaudeProgressDB[key].spellbook = okS and book or { error = tostring(book) }
   local okI, inv = pcall(snapshotInventory)
   ClaudeProgressDB[key].inventory = okI and inv or { error = tostring(inv) }
   local lowest, low = snapshotDurability()
