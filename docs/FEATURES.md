@@ -395,14 +395,14 @@ pins (bank, auction house, flight master, innkeeper, mailbox, Waylaid Crate camp
 **What it does:** a card per person (you, party, pets): portrait, health and mana bars with numbers, your Rejuvenation
 and Regrowth timers, and up to 7 of your own healing buttons taken from your action bars (one click casts on that
 person, with the bar's cooldown). Clicking a card: left targets, right Rejuvenation, Shift Regrowth, Ctrl Healing
-Touch, Alt Cure Poison.
+Touch, Alt Abolish Poison.
 
 **Expected behaviour**
 
 - States are words: "LOW 42%" under 50%, "!! 25%" under 30% with a pulsing card, "DEAD", an "AGGRO" tag on a non-tank
   being hit, "TARGET" on your target. Out-of-range cards are dimmed.
 - Fix buttons on the portrait: `!` Mark of the Wild missing, `T` Thorns missing on whoever is tanking (each only once
-  you know the spell), `P` poison, `C` curse (both pulse), `R` dead (Revive, or Rebirth in combat).
+  you know the spell), `P` poison (Abolish Poison), `C` curse (both pulse), `R` dead (Revive, or Rebirth in combat).
 - Out of combat a fix button only takes clicks while it is shown. The game won't let that change mid-fight, so from the
   start of combat until it ends `P`, `C` and `R` take clicks even while faded: one that appears in combat works at
   once, and a click on a faded one tries the cure or Rebirth on that person (at worst a wasted cast or an error)

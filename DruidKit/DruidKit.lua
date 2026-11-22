@@ -114,7 +114,7 @@ local LAYOUT = {
   { slot = 102, spell = "Bash", melee = true },
   { slot = 103, spell = "Growl" },
   { slot = 104, spell = "Faerie Fire (Feral)" },
-  { slot = 105, spell = "Feral Charge" },        -- talent (11 Feral points): bear key 9
+  { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },
@@ -132,7 +132,7 @@ local LAYOUT = {
   { slot = 85,  spell = "Tiger's Fury" },
   -- bottom-left bar: R, then Shift+1..8
   { slot = 61,  spell = "Attack" },
-  { slot = 62,  spell = "Cure Poison" },         -- bottom-left, no key: click it
+  { slot = 62,  spell = "Abolish Poison" },      -- Forever has no Cure Poison; bottom-left, no key: click it
   { slot = 63,  spell = "Mark of the Wild" },
   { slot = 64,  spell = "Thorns" },
   { slot = 66,  item = 6948 },               -- Hearthstone
@@ -151,7 +151,7 @@ local LAYOUT_HEAL = {
   { slot = 4,  spell = "Healing Touch" },
   { slot = 1,  spell = "Swiftmend" },
   { slot = 5,  spell = "Wild Growth" },
-  { slot = 6,  spell = "Cure Poison" },
+  { slot = 6,  spell = "Abolish Poison" },
   { slot = 7,  spell = "Remove Curse" },
   { slot = 8,  spell = "Nature's Swiftness" },
   { slot = 9,  spell = "Rebirth" },

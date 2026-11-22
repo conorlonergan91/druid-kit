@@ -2,7 +2,7 @@
 -- A column of large cards (left side of the screen, movable). Each card has the person's
 -- portrait, a big health bar, and a row of YOUR healing buttons taken from your action bars:
 -- same icons, same cooldown sweep, and one click casts that spell on that person.
---   Card click: target · Right-click: Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison
+--   Card click: target · Right-click: Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison
 -- Accessibility: every alert is a word or letter, never colour alone.
 --   Poison / curse: big "P" / "C" button on the portrait pulses: click it to cure.
 --   Missing Mark of the Wild: "!" button on the portrait.  Aggro on a non-tank: "AGGRO" tag.
@@ -27,6 +27,13 @@ local CRITICAL, LOW = 0.30, 0.50
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local function say(msg) print("|cff7fd35bDruid Kit:|r " .. msg) end
+-- The poison cure the player has: Forever replaced Cure Poison with Abolish Poison (spellbook, 22 Nov).
+local function POISON()
+  local ok, book = false, nil
+  if DruidKit_SpellbookNames then ok, book = pcall(DruidKit_SpellbookNames) end
+  if ok and type(book) == "table" and book["Cure Poison"] and not book["Abolish Poison"] then return "Cure Poison" end
+  return "Abolish Poison"
+end
 local seenErr = {}
 local function logErr(where, err)
   err = tostring(err)
@@ -242,7 +249,7 @@ local function makeCard(i, unit)
   b:SetAttribute("type2", "spell");        b:SetAttribute("spell2", "Rejuvenation")
   b:SetAttribute("shift-type1", "spell");  b:SetAttribute("shift-spell1", "Regrowth")
   b:SetAttribute("ctrl-type1", "spell");   b:SetAttribute("ctrl-spell1", "Healing Touch")
-  b:SetAttribute("alt-type1", "spell");    b:SetAttribute("alt-spell1", "Cure Poison")
+  b:SetAttribute("alt-type1", "spell");    b:SetAttribute("alt-spell1", POISON())
   b.unit = unit
   -- Druid look: Restoration-tree artwork under a deep forest-green tint, bark-and-gold border.
   if b.SetBackdrop then
@@ -324,7 +331,7 @@ local function makeCard(i, unit)
   -- Secure buttons may only anchor to frames, not textures: place them on the card at the portrait's corners.
   local pTop = (CARD_H - PORTRAIT) / 2
   b.motw:SetPoint("TOPLEFT", b, "TOPLEFT", 16 - 6, -(pTop - 6))
-  b.cureP = makeFix(b, "Cure Poison", "Interface\\Icons\\Spell_Nature_NullifyPoison", "P", "Cure Poison")
+  b.cureP = makeFix(b, POISON(), "Interface\\Icons\\Spell_Nature_NullifyPoison", "P", POISON())
   b.cureP:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 16 - 6, pTop - 6)
   b.cureC = makeFix(b, "Remove Curse", "Interface\\Icons\\Spell_Holy_RemoveCurse", "C", "Remove Curse")
   b.cureC:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", 16 + PORTRAIT + 6, pTop - 6)
@@ -343,7 +350,7 @@ local function makeCard(i, unit)
   b:SetScript("OnEnter", function(s)
     GameTooltip_SetDefaultAnchor(GameTooltip, s)
     if UnitExists(s.unit) then pcall(GameTooltip.SetUnit, GameTooltip, s.unit) end
-    GameTooltip:AddLine("Buttons cast on this person. Card: right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison", 0.5, 0.83, 0.36, true)
+    GameTooltip:AddLine("Buttons cast on this person. Card: right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison", 0.5, 0.83, 0.36, true)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -360,7 +367,7 @@ local function makePet(i, unit, owner)
   p:SetAttribute("type2", "spell"); p:SetAttribute("spell2", "Rejuvenation")
   p:SetAttribute("shift-type1", "spell");  p:SetAttribute("shift-spell1", "Regrowth")
   p:SetAttribute("ctrl-type1", "spell");   p:SetAttribute("ctrl-spell1", "Healing Touch")
-  p:SetAttribute("alt-type1", "spell");    p:SetAttribute("alt-spell1", "Cure Poison")
+  p:SetAttribute("alt-type1", "spell");    p:SetAttribute("alt-spell1", POISON())
   p.unit = unit
   p.hp = CreateFrame("StatusBar", nil, p); p.hp:SetAllPoints()
   p.hp:SetStatusBarTexture(BAR_TEX); p.hp:SetStatusBarColor(LEAF[1], LEAF[2], LEAF[3], 0.9)
@@ -388,7 +395,7 @@ local function makePet(i, unit, owner)
   p.tag = text(p.hp, 13); p.tag:SetPoint("RIGHT", -6 - #PET_SPELLS * PET_H, 0); p.tag:SetText("PET")
   p:SetScript("OnEnter", function(s)
     GameTooltip:SetOwner(s, "ANCHOR_TOP")
-    GameTooltip:AddLine("Pet: click to target · Right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison", 1, 1, 1, true)
+    GameTooltip:AddLine("Pet: click to target · Right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   p:SetScript("OnLeave", function() GameTooltip:Hide() end)
