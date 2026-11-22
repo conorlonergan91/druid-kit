@@ -94,6 +94,72 @@ local function auraByName(unit, name, filter)
   end
 end
 
+-- Every helpful aura's name on the unit. readable = false when the unit is out of sight or any name is hidden
+-- (secret) in combat: then nobody can say a buff is missing.
+local function buffNames(unit)
+  local names = {}
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return names, false end
+  if plain(try(UnitIsVisible, unit)) == false then return names, false end
+  for i = 1, 40 do
+    local a = try(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+    if not a then break end
+    local n = plain(a.name)
+    if n then names[n] = true else return names, false end
+  end
+  return names, true
+end
+
+-- Is one of these buffs really missing? Yes only after a full, readable look found none of them for 1.5 s.
+local MISSING_AFTER = 1.5
+local function buffMissing(state, key, unit, list, names, readable)
+  for _, n in ipairs(list) do
+    if names[n] or auraByName(unit, n, "HELPFUL") then state[key] = nil; return false end
+  end
+  if not readable then return false end            -- can't tell: keep it hidden, don't start the clock
+  local now = GetTime()
+  state[key] = state[key] or now
+  return now - state[key] >= MISSING_AFTER
+end
+
+-- One of your HoT icons: shows the time left as a countdown, even when combat hides the numbers from addons.
+local HOT_GRACE = 3
+local function updateHot(ic, unit, spell)
+  local a = auraByName(unit, spell, "HELPFUL|PLAYER")
+  local now = GetTime()
+  if a then
+    ic.seen = now
+    ic.tex:SetTexture(plain(a.icon) or "Interface\\Icons\\Spell_Nature_Rejuvenation")
+    local shown = false
+    local id = plain(a.auraInstanceID)
+    if id and C_UnitAuras and C_UnitAuras.GetAuraDuration and ic.cd and ic.cd.SetCooldownFromDurationObject then
+      local d = try(C_UnitAuras.GetAuraDuration, unit, id)
+      if d and pcall(ic.cd.SetCooldownFromDurationObject, ic.cd, d) then shown = true end
+    end
+    local exp, dur = plain(a.expirationTime), plain(a.duration)
+    if exp and exp > 0 then ic.untilT = exp end
+    if shown then
+      ic.txt:SetText("")
+    elseif exp and exp > 0 then
+      ic.txt:SetText(math.max(0, math.floor(exp - now + 0.5)))
+      if dur and dur > 0 and ic.cd and ic.cd.SetCooldown then pcall(ic.cd.SetCooldown, ic.cd, exp - dur, dur) end
+    else
+      ic.txt:SetText("")
+    end
+    ic:Show()
+    return
+  end
+  -- not read this time: keep it up while we know it hasn't run out, or for a short gap
+  if ic.untilT and now < ic.untilT then
+    ic.txt:SetText(ic.cd and ic.cd.SetCooldownFromDurationObject and "" or math.max(0, math.floor(ic.untilT - now + 0.5)))
+    return
+  end
+  if ic.seen and now - ic.seen < HOT_GRACE and not ic.untilT then return end
+  ic.untilT, ic.seen = nil, nil
+  ic:Hide()
+end
+DruidKitPartyAPI = DruidKitPartyAPI or {}
+DruidKitPartyAPI.buffMissing, DruidKitPartyAPI.updateHot, DruidKitPartyAPI.buffNames = buffMissing, updateHot, buffNames
+
 -- Action-bar helpers (read only: we never change your bars) -------------------------
 local function actionTexture(slot)
   if C_ActionBar and C_ActionBar.GetActionTexture then return try(C_ActionBar.GetActionTexture, slot) end
@@ -150,6 +216,9 @@ local function makeHot(parent, size)
   f:SetSize(size, size)
   f.edge = f:CreateTexture(nil, "BACKGROUND"); f.edge:SetPoint("TOPLEFT", -1, 1); f.edge:SetPoint("BOTTOMRIGHT", 1, -1); f.edge:SetColorTexture(0, 0, 0, 1)
   f.tex = f:CreateTexture(nil, "ARTWORK"); f.tex:SetAllPoints(); f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate"); f.cd:SetAllPoints()
+  if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(false) end
+  if f.cd.SetDrawEdge then f.cd:SetDrawEdge(false) end
   f.txt = text(f, 13); f.txt:SetPoint("BOTTOMRIGHT", 2, -1)
   f:Hide()
   return f
@@ -525,25 +594,18 @@ local function updateCard(b)
   b:SetAlpha((unit ~= "player" and inRange == false) and 0.5 or 1)
 
   part(function()
-    for h, spell in ipairs(MY_HOTS) do
-      local a = auraByName(unit, spell, "HELPFUL|PLAYER")
-      local ic = b.hots[h]
-      if a then
-        ic.tex:SetTexture(plain(a.icon) or "Interface\\Icons\\Spell_Nature_Rejuvenation")
-        local exp = plain(a.expirationTime)
-        ic.txt:SetText(exp and exp > 0 and math.max(0, math.floor(exp - GetTime() + 0.5)) or "")
-        ic:Show()
-      else ic:Hide() end
-    end
+    for h, spell in ipairs(MY_HOTS) do updateHot(b.hots[h], unit, spell) end
   end)
 
   local poison, curse = false, false
   part(function()
+    b.miss = b.miss or {}
+    local names, readable = buffNames(unit)
     local knowsMotW = knownSpell("Mark of the Wild")
-    showFix(b.motw, knowsMotW and not dead and not auraByName(unit, "Mark of the Wild", "HELPFUL") and not auraByName(unit, "Gift of the Wild", "HELPFUL"), false)
+    showFix(b.motw, knowsMotW and not dead and buffMissing(b.miss, "motw", unit, { "Mark of the Wild", "Gift of the Wild" }, names, readable), false)
     local knowsThorns = knownSpell("Thorns")
     local tanking = plain(try(UnitGroupRolesAssigned, unit)) == "TANK" or (plain(try(UnitThreatSituation, unit)) or 0) >= 2
-    showFix(b.thorns, knowsThorns and tanking and not dead and not auraByName(unit, "Thorns", "HELPFUL"), false)
+    showFix(b.thorns, knowsThorns and tanking and not dead and buffMissing(b.miss, "thorns", unit, { "Thorns" }, names, readable), false)
     showFix(b.res, dead and unit ~= "player", true)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not dead then
       for i = 1, 40 do

@@ -408,6 +408,11 @@ Touch, Alt Abolish Poison.
   once, and a click on a faded one tries the cure or Rebirth on that person (at worst a wasted cast or an error)
   instead of reaching the card. `!` and `T` keep their state for the fight: one that appears in combat becomes
   clickable when combat ends, and one that disappears stops taking clicks then.
+- `!` and `T` show only when the buff is really missing: the person's buffs could all be read and none of them was the
+  buff for 1.5 seconds. A person out of sight, or buff names the game hides in combat, never show `!` or `T`.
+- Your Rejuvenation and Regrowth icons show the time left as a countdown on the icon, also in combat (from the aura's
+  duration when the game hides the numbers). An icon stays up while its time hasn't run out, even if one read misses it,
+  and goes when it ends (at most 3 seconds later if its end time can't be read).
 - Which spells get buttons is read from your bars out of combat only.
 - `/dk party test`, `on`, `off` and `size` are refused in combat; `reset` moves it back when combat ends.
 - Cards are in one column (you on top), so it fits the left third of the screen with the middle clear.

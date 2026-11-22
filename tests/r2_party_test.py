@@ -69,7 +69,8 @@ IDS = { ["Mark of the Wild"] = 1126, Thorns = 467 }
 C_Spell.GetSpellInfo = function(n) return { spellID = IDS[n] or 1 } end
 function UnitGroupRolesAssigned(u) return u == "party1" and "TANK" or "NONE" end
 POISON = false
-C_UnitAuras.GetAuraDataByIndex = function(u, i) if POISON and u == "party1" and i == 1 then return { dispelName = "Poison" } end end
+C_UnitAuras.GetAuraDataByIndex = function(u, i, f) if POISON and u == "party1" and i == 1 and (f or ""):find("HARMFUL") then return { dispelName = "Poison" } end end
+NOW = 100; function GetTime() return NOW end
 """)
 L.execute(source("DruidKit/DruidKit_Party.lua"))
 L.execute(r"""
@@ -82,6 +83,7 @@ ev.on_OnUpdate(ev,1)
 R = { motw = tostring(c.motw.mouse), thorns = tostring(c.thorns.mouse), p0 = tostring(c.cureP.mouse) }
 KNOWN[1126] = true; KNOWN[467] = true
 ev.on_OnEvent(ev,"UNIT_AURA","party1"); ev.on_OnUpdate(ev,1)
+NOW = 102; ev.on_OnEvent(ev,"UNIT_AURA","party1"); ev.on_OnUpdate(ev,1)   -- missing for 1.5 s (22 Nov: no flicker)
 R.motw2, R.thorns2 = tostring(c.motw.mouse), tostring(c.thorns.mouse)
 ev.on_OnEvent(ev,"PLAYER_REGEN_DISABLED"); COMBAT = true
 R.p1, R.c1, R.r1 = tostring(c.cureP.mouse), tostring(c.cureC.mouse), tostring(c.res.mouse)
