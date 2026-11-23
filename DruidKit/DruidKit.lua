@@ -115,6 +115,8 @@ local LAYOUT = {
   { slot = 103, spell = "Growl" },
   { slot = 104, spell = "Faerie Fire (Feral)" },
   { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
+  { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
+  { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },

@@ -48,6 +48,14 @@ placed = dict(g.PLACED)
 said = [p for p in g.printed.values()]
 check(placed.get(6) == 5, "Abolish Poison (in the spellbook) goes on healing key 6", placed)
 check(placed.get(82) == 9, "Feral Charge (Cat), its Forever name, goes on cat key 10", placed)
+L.execute(r"""
+PLACED = {}; IDS["Feral Charge"] = 13; IDS.Cower = 14; NAMES[13] = "Feral Charge"; NAMES[14] = "Cower"
+BOOK = {"Feral Charge", "Cower"}
+SlashCmdList.DRUIDKIT("newspells")
+""")
+placed2 = dict(L.globals().PLACED)
+check(placed2.get(105) == 13, "the bear Feral Charge (as the 23 Nov spellbook names it) goes on bear key 9", placed2)
+check(placed2.get(83) == 14, "Cower (level 28) goes on cat key 11", placed2)
 check(
     any("known but on no bar" in p and "Hurricane" in p for p in said),
     "newspells names spellbook spells on no bar",
