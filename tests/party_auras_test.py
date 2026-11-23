@@ -77,6 +77,37 @@ check(
     g.usedObj,
 )
 
+L.execute(r"""
+ic=hotIcon(); NOW=250
+ic.cd.SetCooldownFromDurationObject=function(self,d) self.obj=d end
+function ic.txt:SetFormattedText(fmt, v) self.t = string.format(fmt, v) end
+BYNAME.Rejuvenation={name="Rejuvenation", icon=1, expirationTime=262, duration=12, auraInstanceID=7}
+function GetCVarBool(k) return false end
+API.updateHot(ic,"party1","Rejuvenation"); offText=ic.txt.t
+BYNAME.Rejuvenation={name="Rejuvenation", icon=1, expirationTime=SECRET, duration=SECRET, auraInstanceID=7}
+C_UnitAuras.GetAuraDuration=function(u,id) return {GetRemainingDuration=function() return 7.2 end} end
+API.updateHot(ic,"party1","Rejuvenation"); secretText=ic.txt.t
+function GetCVarBool(k) return true end
+API.updateHot(ic,"party1","Rejuvenation"); onText=ic.txt.t
+""")
+check(g.offText == "12", "cooldown numbers off in the options: the icon still shows the seconds (23 Nov)", g.offText)
+check(g.secretText == "7", "hidden numbers: the seconds come from the duration object", g.secretText)
+check(g.onText == "", "cooldown numbers on: the game draws them, no second number", g.onText)
+
+# --- who is tanking (T) ----------------------------------------------------------------------
+L.execute(r"""
+NOW=500
+THREAT={}; function UnitThreatSituation(u) return THREAT[u] end
+function UnitGroupRolesAssigned() return "NONE" end
+A={}; B={}
+THREAT.party1=3; t1=API.isTank(A,"party1")
+NOW=502.5; t2=API.isTank(A,"party1")
+THREAT.party1=0; NOW=503; t3=API.isTank(A,"party1")
+""")
+check(not g.t1, "a moment of threat doesn't make someone the tank", g.t1)
+check(g.t2, "being hit for 2 s does", g.t2)
+check(g.t3, "and it sticks when threat drops for a moment (T doesn't blink)", g.t3)
+
 # --- ! and T ------------------------------------------------------------------------------
 L.execute(r"""
 st={}; NOW=300
@@ -99,4 +130,13 @@ check(not g.m3, "out of sight: no !", g.m3)
 check(not g.m4, "really missing: not at once (one read can be wrong)", g.m4)
 check(g.m5, "missing for 1.5 s or more: ! shows", g.m5)
 check(not g.m6, "Gift of the Wild counts as buffed", g.m6)
+# --- known spells come from the spellbook by name ---------------------------------------------
+L.execute(r"""
+C_Spell = {GetSpellInfo=function(n) return {spellID=1126} end}
+C_SpellBook = {IsSpellKnown=function() return false end}     -- the ID check says no (the 22 Nov bug)
+DruidKit_SpellbookNames = function() return {["Mark of the Wild"]=true} end
+k1 = API.knownSpell("Mark of the Wild"); k2 = API.knownSpell("Thorns")
+""")
+check(g.k1, "Mark of the Wild in the spellbook counts as known, so ! can show", g.k1)
+check(not g.k2, "a spell not in the spellbook is not known", g.k2)
 done("party_auras_test")

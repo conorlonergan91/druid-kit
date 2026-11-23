@@ -72,6 +72,10 @@ local function healthFrac(unit)
 end
 
 local function knownSpell(name)
+  if DruidKit_SpellbookNames then
+    local ok, book = pcall(DruidKit_SpellbookNames)
+    if ok and type(book) == "table" and book[name] then return true end
+  end
   local id
   if C_Spell and C_Spell.GetSpellInfo then
     local info = try(C_Spell.GetSpellInfo, name)
@@ -137,8 +141,14 @@ local function updateHot(ic, unit, spell)
     end
     local exp, dur = plain(a.expirationTime), plain(a.duration)
     if exp and exp > 0 then ic.untilT = exp end
-    if shown then
-      ic.txt:SetText("")
+    local cdNumbers = GetCVarBool and try(GetCVarBool, "countdownForCooldowns")
+    if shown and cdNumbers then
+      ic.txt:SetText("")                                   -- the game draws the numbers on the swipe
+    elseif shown and not (exp and exp > 0) then
+      -- hidden numbers: let the game print the seconds left from the duration object, if it can
+      local d = try(C_UnitAuras.GetAuraDuration, unit, id)
+      local rem = d and d.GetRemainingDuration and try(d.GetRemainingDuration, d)
+      if not (rem and pcall(ic.txt.SetFormattedText, ic.txt, "%.0f", rem)) then ic.txt:SetText("") end
     elseif exp and exp > 0 then
       ic.txt:SetText(math.max(0, math.floor(exp - now + 0.5)))
       if dur and dur > 0 and ic.cd and ic.cd.SetCooldown then pcall(ic.cd.SetCooldown, ic.cd, exp - dur, dur) end
@@ -150,7 +160,7 @@ local function updateHot(ic, unit, spell)
   end
   -- not read this time: keep it up while we know it hasn't run out, or for a short gap
   if ic.untilT and now < ic.untilT then
-    ic.txt:SetText(ic.cd and ic.cd.SetCooldownFromDurationObject and "" or math.max(0, math.floor(ic.untilT - now + 0.5)))
+    ic.txt:SetText(math.max(0, math.floor(ic.untilT - now + 0.5)))
     return
   end
   if ic.seen and now - ic.seen < HOT_GRACE and not ic.untilT then return end
@@ -556,6 +566,26 @@ end
 
 local function part(fn, ...) local ok, err = pcall(fn, ...); if not ok then logErr("update", err) end return ok end
 
+-- Who is tanking: the TANK role, else whoever the enemies have been hitting for 2 s in this fight (kept until the
+-- group changes or another person takes over for 2 s), so T doesn't blink with every threat change.
+local TANK_AFTER = 2
+local function isTank(b, unit)
+  if plain(try(UnitGroupRolesAssigned, unit)) == "TANK" then return true end
+  local now = GetTime()
+  if (plain(try(UnitThreatSituation, unit)) or 0) >= 2 then
+    b.threatSince = b.threatSince or now
+    if now - b.threatSince >= TANK_AFTER then
+      for _, o in ipairs(cards) do if o ~= b then o.isTankNow = nil end end
+      b.isTankNow = true
+    end
+  else
+    b.threatSince = nil
+  end
+  return b.isTankNow == true
+end
+DruidKitPartyAPI = DruidKitPartyAPI or {}
+DruidKitPartyAPI.isTank, DruidKitPartyAPI.knownSpell = isTank, knownSpell
+
 local function updateCard(b)
   local unit = b.unit
   if not UnitExists(unit) then return end
@@ -604,7 +634,7 @@ local function updateCard(b)
     local knowsMotW = knownSpell("Mark of the Wild")
     showFix(b.motw, knowsMotW and not dead and buffMissing(b.miss, "motw", unit, { "Mark of the Wild", "Gift of the Wild" }, names, readable), false)
     local knowsThorns = knownSpell("Thorns")
-    local tanking = plain(try(UnitGroupRolesAssigned, unit)) == "TANK" or (plain(try(UnitThreatSituation, unit)) or 0) >= 2
+    local tanking = isTank(b, unit)
     showFix(b.thorns, knowsThorns and tanking and not dead and buffMissing(b.miss, "thorns", unit, { "Thorns" }, names, readable), false)
     showFix(b.res, dead and unit ~= "player", true)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not dead then
@@ -818,6 +848,7 @@ ev:SetScript("OnEvent", function(_, e, unit)
   if e == "PLAYER_REGEN_ENABLED" or e == "ACTIONBAR_SLOT_CHANGED" or e == "PLAYER_ENTERING_WORLD" then
     if slotsDirty then applySlots() end
   end
+  if e == "GROUP_ROSTER_UPDATE" then for _, b in ipairs(cards) do b.isTankNow, b.threatSince = nil, nil end end
   if e == "GROUP_ROSTER_UPDATE" or e == "UNIT_PORTRAIT_UPDATE" or e == "UNIT_MODEL_CHANGED" or e == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(0.2, updatePortraits)
   end
