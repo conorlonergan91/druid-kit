@@ -468,7 +468,9 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   Hides itself when ActionButton1 is visible again. No clicks, no secure frames.
 - Phone corner (`/dk pad corner on|off|reset`, on by default): the phone bar (when shown), the status line and the
   steps window stacked top left at 70% scale; Shift+drag the phone bar or status line moves the block; off puts
-  the steps window back with DruidKitPos and scale 1. Steps page on the phone: the steps window live (two thirds of
+  the steps window back with DruidKitPos and scale 1. In the corner the steps window is compact
+  (`DruidKit_StepsCompact`): the buttons the phone's Steps page has are hidden, one row (Lore, Keys, Vendor, Buff,
+  Hide), at least 150 tall so the phone's picture keeps fitting. Steps page on the phone: the steps window live (two thirds of
   the page) and its buttons as keys: Back, Done, Skip, < Prev, Now, Next >, Go (Ctrl+Opt+Shift + Numpad 8 9 0 . + -
   /), plain buttons calling DruidKit_StepBack/Done/Skip/View/Go.
 - Restarts: DruidPad re-execs itself (same process, so DruidPad.app keeps Accessibility and Screen Recording) when
@@ -496,7 +498,8 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   so does the message after a tap ("Moonfire / Bear Maul"), whatever form you were in at /reload.
 - The phone's status box shows one thing at a time, most important first: no pad map, WoW not in front,
   names only (and why there are no pictures), or connected. "No party cards" shows on the Party page only, so
-  playing solo is quiet. The phone stays awake while the page is open (iOS 16.4+).
+  playing solo is quiet. The phone stays awake while the page is open: the Wake Lock where the page is https, otherwise a
+  tiny silent looping video started by the first tap (plain http on the Wi-Fi gets no Wake Lock).
 - DruidPad.app: Accessibility and Screen Recording go to DruidPad, never to Terminal. Its menu bar item reads
   "DruidPad", or "DruidPad !" when something needs you, and its menu says in words whether keys and pictures are
   allowed, what the pad map holds and when it was saved, whether the phone is connected and whether WoW is in

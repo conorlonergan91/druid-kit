@@ -605,6 +605,7 @@ local function cornerLayout()
     if stepsTaken and steps then   -- give the steps window its own place and size back
       stepsTaken = false
       steps:SetScale(1)
+      if DruidKit_StepsCompact then pcall(DruidKit_StepsCompact, false) end
       if DruidKitPos and DruidKitPos.place then pcall(DruidKitPos.place, steps, "steps") end
     end
     return
@@ -623,7 +624,11 @@ local function cornerLayout()
   end
   stack(phoneBar)
   stack(statusFrame)
-  if steps then stepsTaken = true; stack(steps) end
+  if steps then
+    stepsTaken = true
+    if DruidKit_StepsCompact then pcall(DruidKit_StepsCompact, true) end   -- the phone has its buttons
+    stack(steps)
+  end
 end
 DruidKit_PadCornerLayout = cornerLayout
 

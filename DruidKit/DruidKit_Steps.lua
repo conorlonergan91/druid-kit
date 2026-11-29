@@ -693,7 +693,9 @@ updateBuff = function()
   if not frame:IsShown() then b:Hide(); return end
   local l, bottom = frame:GetLeft(), frame:GetBottom()
   if l and bottom then
-    b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l + PAD + 5 * 68, bottom + 8)
+    -- same scale as the step window (the phone corner shrinks it), so frame units line up
+    if b.SetScale and b:GetScale() ~= frame:GetScale() then b:SetScale(frame:GetScale()) end
+    b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l + PAD + (frame.buffSlot or 5) * 68, bottom + 8)
     if b.SetFrameLevel and frame.GetFrameLevel then b:SetFrameLevel((frame:GetFrameLevel() or 1) + 5) end
   end
   local nb, all = nil, nil
@@ -718,9 +720,31 @@ local function textH(f)
   return f:GetStringHeight() or 0
 end
 
+local compact = false   -- phone mode: DruidPad's Steps page has Back/Done/Skip/Prev/Now/Next/Go, so one button row
+local COMPACT_MIN = 150  -- and a steadier height, so the phone's picture of the window keeps fitting
+
 local function resize()
-  local h = 36 + textH(frame.main) + 4 + textH(frame.detail) + 6 + textH(frame.next) + 8 + 20 + 4 + 20 + 8
-  frame:SetHeight(math.max(96, h))
+  local rows = compact and (20 + 8) or (20 + 4 + 20 + 8)
+  local h = 36 + textH(frame.main) + 4 + textH(frame.detail) + 6 + textH(frame.next) + 8 + rows
+  frame:SetHeight(math.max(compact and COMPACT_MIN or 96, h))
+end
+
+-- Phone mode on/off (DruidKit_Pad's phone corner calls this). Off puts every button back where build() made it.
+local PHONE_HAS = { "backBtn", "doneBtn", "skipBtn", "prevBtn", "nextBtn", "goBtn", "nowBtn" }
+function DruidKit_StepsCompact(on)
+  on = on and true or false
+  if not frame or on == compact then return end   -- no window yet: the corner asks again each second
+  compact = on
+  for _, k in ipairs(PHONE_HAS) do frame[k]:SetShown(not on) end
+  local function at(b, x, y) b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", PAD + x * 68, y) end
+  if on then
+    at(frame.loreBtn, 0, 8); at(frame.keysBtn, 1, 8); at(frame.vendorBtn, 2, 8); frame.buffSlot = 3
+  else
+    at(frame.loreBtn, 3, 32); at(frame.keysBtn, 4, 32); at(frame.vendorBtn, 4, 8); frame.buffSlot = 5
+  end
+  frame.hideBtn:ClearAllPoints(); frame.hideBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PAD, on and 8 or 32)
+  resize()
+  pcall(updateBuff)
 end
 
 -- Lore: the quest's own story text, kept when you meet the quest giver (auto-accept skips past it), shown on

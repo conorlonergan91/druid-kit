@@ -86,7 +86,9 @@ link** (or opening DruidPad again) shows the link page.
   keys. It stays the same every time. Use DruidPad on your home Wi-Fi, not on public Wi-Fi.
 - The page also shows a link by the Mac's name (`http://Your-Mac.local:8765/...`). It keeps working when the
   router gives the Mac a new address, so use that one for the Home Screen if it opens on the phone.
-- The phone stays awake while DruidPad is open on it (iOS 16.4 or newer).
+- The phone stays awake while DruidPad is open on it, from your first tap. Safari's screen lock needs https and
+  DruidPad is plain http on your Wi-Fi, so it plays a tiny silent video on a loop instead. If your phone still
+  sleeps, set Settings > Display & Brightness > Auto-Lock to Never while you play.
 - The app finds Druid Kit's save in your WoW folder by itself.
 - No pictures yet (no Screen Recording permission, or WoW minimised)? The phone still works and shows spell names
   and keys instead.
@@ -121,7 +123,8 @@ moving, the camera, talking to NPCs, looting, bags, merchants, trainers, quest w
    the phone.
 4. **Phone corner.** Everything the phone copies from your screen sits in one small block, top left (on by default):
    the phone bar, Druid Kit's status line and the steps window, stacked and shrunk to 70%. The phone shows them
-   big. Shift+drag the phone bar or the status line to move the block (then `/reload` so the phone finds it);
+   big. In the corner the steps window drops Back, Done, Skip, < Prev, Now, Next > and Go (the phone's Steps
+   page has them); Lore, Keys, Vendor, Buff and Hide stay. Shift+drag the phone bar or the status line to move the block (then `/reload` so the phone finds it);
    `/dk pad corner off` gives each panel its own place and size back. Hiding them completely isn't possible: the
    phone only sees what's on the screen. Other Druid Kit panels you can hide or move yourself: `/dk tracker off`
    (catch-up), `/dk hud off` (the battle-ready bar; `/dk unlock` to drag it, `/dk lock` after).
