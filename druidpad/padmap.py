@@ -60,7 +60,8 @@ def key_text(name: str | None) -> str:
         return ""
     mods, key = p
     key = NICE.get(key, key.replace("NUMPADDECIMAL", "Num.").replace("NUMPADPLUS", "Num+"))
-    key = key.replace("NUMPADMINUS", "Num-").replace("NUMPAD", "Num")
+    key = key.replace("NUMPADMINUS", "Num-").replace("NUMPADMULTIPLY", "Num*").replace("NUMPADDIVIDE", "Num/")
+    key = key.replace("NUMPAD", "Num")
     mac_order = ("CTRL", "ALT", "SHIFT", "META")  # as Mac menus write them: Control, Option, Shift, Command
     return "+".join([NICE[m] for m in sorted(mods, key=mac_order.index)] + [key])
 

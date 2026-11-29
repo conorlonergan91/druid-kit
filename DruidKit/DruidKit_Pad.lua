@@ -69,6 +69,19 @@ local function stepName(n) return "DruidKitPadStep_" .. STEP_BUTTONS[n][1] end
 local function stepBinding(n) return "CLICK " .. stepName(n) .. ":LeftButton" end
 local function stepKey(n) return "ALT-CTRL-SHIFT-" .. STEP_KEYS[n] end
 DruidKit_PadStepKey = stepKey
+
+-- The main bar for the phone: 12 secure buttons that cast the slot of the form you're in (Cat 73+, Prowl 85+,
+-- Bear 97+), like Blizzard's own bar. With the Gamepad UI on, the hidden Blizzard bar stops following forms, so
+-- its keys (1-=) cast caster spells in Bear and Cat; the phone presses these instead. A state driver swaps the
+-- slots, so it works in combat too. Keys: Numpad * with each modifier, then Numpad / (no keyboard key you use).
+local BAR_KEYS = { "NUMPADMULTIPLY", "SHIFT-NUMPADMULTIPLY", "CTRL-NUMPADMULTIPLY", "ALT-NUMPADMULTIPLY",
+                   "CTRL-SHIFT-NUMPADMULTIPLY", "ALT-SHIFT-NUMPADMULTIPLY", "ALT-CTRL-NUMPADMULTIPLY",
+                   "ALT-CTRL-SHIFT-NUMPADMULTIPLY", "NUMPADDIVIDE", "SHIFT-NUMPADDIVIDE", "CTRL-NUMPADDIVIDE",
+                   "ALT-NUMPADDIVIDE" }
+local BAR_PAGES = "[bonusbar:1]7;[bonusbar:2]8;[bonusbar:3]9;[bonusbar:4]10;1"   -- Cat, Prowl, Bear, Moonkin, caster
+local function barName(n) return "DruidKitPadBar" .. n end
+local function barBinding(n) return "CLICK " .. barName(n) .. ":LeftButton" end
+DruidKit_PadBarKeys = BAR_KEYS
 -- Blizzard bars the phone mirrors: button name prefix, binding prefix, count, kind
 local BARS = {
   { "ActionButton", "ACTIONBUTTON", 12 },
@@ -362,6 +375,7 @@ local function bindKeys()
   end
   for n = 1, #OPTIONS do bindOne(optKey(n), optBinding(n), optName(n)) end
   for n = 1, #STEP_BUTTONS do bindOne(stepKey(n), stepBinding(n), stepName(n)) end
+  for n = 1, #BAR_KEYS do bindOne(BAR_KEYS[n], barBinding(n), barName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
   if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
@@ -667,6 +681,24 @@ local function cornerCommand(arg)
   else say("phone corner " .. (cornerOn() and "on" or "off") .. ". /dk pad corner on|off|reset") end
 end
 
+local function buildBar()   -- the phone's form-following main bar (see BAR_KEYS)
+  local head = CreateFrame("Frame", "DruidKitPadBarHeader", UIParent, "SecureHandlerStateTemplate")
+  for n = 1, #BAR_KEYS do
+    local b = CreateFrame("Button", barName(n), UIParent, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "action"); b:SetAttribute("action", n)
+    b:Hide()
+    head:SetFrameRef("b" .. n, b)
+  end
+  head:SetAttribute("_onstate-page", [[
+    for n = 1, 12 do
+      local b = self:GetFrameRef("b" .. n)
+      if b then b:SetAttribute("action", ((tonumber(newstate) or 1) - 1) * 12 + n) end
+    end
+  ]])
+  RegisterStateDriver(head, "page", BAR_PAGES)
+end
+
 local function buildStepButtons()   -- plain buttons (not secure): the steps window is Druid Kit's own, not protected
   for n, b in ipairs(STEP_BUTTONS) do
     local f = CreateFrame("Button", stepName(n), UIParent)
@@ -675,6 +707,43 @@ local function buildStepButtons()   -- plain buttons (not secure): the steps win
   end
 end
 
+
+-- What the Gamepad UI's own buttons are (its d-pad and trigger layers sit on action slots): every button with an
+-- action slot that isn't a Blizzard bar or Druid Kit's, with its name, slot, place and any field naming a pad
+-- button. Read from the save to place the forms on the d-pad. Read only.
+local OWN = { "^ActionButton%d", "^MultiBar", "^StanceButton", "^PetActionButton", "^DruidKit", "^BonusActionButton" }
+function DruidKit_PadHudProbe()
+  local out = {}
+  local f = EnumerateFrames and EnumerateFrames()
+  local guard = 0
+  while f and guard < 20000 do
+    guard = guard + 1
+    pcall(function()
+    local ok, name = pcall(f.GetName, f)
+    name = ok and plain(name) or nil
+    local a = plain(rawget(f, "action")) or (f.GetAttribute and plain(try(f.GetAttribute, f, "action")))
+    local own = false
+    for _, pat in ipairs(OWN) do if name and name:find(pat) then own = true break end end
+    if a and not own and #out < 200 then
+      local x, y = try(f.GetCenter, f)
+      local parent = f.GetParent and try(f.GetParent, f)
+      local t = { name = name, action = a, id = try(f.GetID, f), shown = shown(f) or nil,
+                  x = x and math.floor(x) or nil, y = y and math.floor(y) or nil,
+                  parent = parent and plain(try(parent.GetName, parent)) or nil, label = actionLabel(tonumber(a)) }
+      for k, v in pairs(f) do
+        if type(k) == "string" and (type(v) == "string" or type(v) == "number") and #k < 40 then
+          local sv = tostring(v)
+          if k:lower():find("pad") or k:lower():find("bind") or k:lower():find("dir") or k:lower():find("layer")
+            or k:lower():find("index") or sv:find("PAD") then t["f_" .. k] = sv end
+        end
+      end
+      out[#out + 1] = t
+    end
+    end)
+    f = EnumerateFrames(f)
+  end
+  return out
+end
 
 local function export()
   DruidKitDB = DruidKitDB or {}
@@ -689,6 +758,9 @@ local function export()
       if pb and pb.has then r = rect(pb) end   -- Gamepad UI on: Druid Kit's phone bar stands in for the hidden bar
       if r then
         local key = GetBindingKey and GetBindingKey(bind .. i)
+        if bind == "ACTIONBUTTON" and GetBindingKey then   -- the form-following copy, when /dk pad keys set it
+          key = GetBindingKey(barBinding(i)) or key
+        end
         local label
         if bind == "SHAPESHIFTBUTTON" then
           label = formName(i)
@@ -769,7 +841,10 @@ local function export()
   local labels = {}
   for s = 1, 120 do local l = actionLabel(s); if l then labels[s] = l end end
   local us = UIParent and (try(UIParent.GetEffectiveScale, UIParent) or 1) or 1
+  local hud = {}
+  pcall(function() hud = DruidKit_PadHudProbe() end)
   DruidKitDB.pad = {
+    hud = hud,
     v = 1,
     savedAt = time and time() or 0,
     aspect = UIParent and round(((try(UIParent.GetWidth, UIParent) or 4) * us) / ((try(UIParent.GetHeight, UIParent) or 3) * us)) or nil,
@@ -828,6 +903,8 @@ ev:SetScript("OnEvent", function(_, e)
     if not ok then say("status line failed to load: " .. tostring(err)) end
     ok, err = pcall(buildPhoneBar)
     if not ok then say("phone bar failed to load: " .. tostring(err)) end
+    ok, err = pcall(buildBar)
+    if not ok then say("phone main bar failed to load: " .. tostring(err)) end
     ok, err = pcall(buildStepButtons)
     if not ok then say("step keys failed to load: " .. tostring(err)) end
     ok, err = pcall(buildCorner)

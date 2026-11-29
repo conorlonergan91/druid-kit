@@ -22,6 +22,11 @@ check(parse_key("SHIFT--") == (("SHIFT",), "-"), "Shift+minus")
 check(parse_key("3") == ((), "3") and parse_key("META-F") == (("META",), "F"), "plain key, Cmd key")
 check(parse_key("BUTTON4") is None and parse_key(None) is None, "keys a phone can't press are refused")
 check(key_text("SHIFT-NUMPAD1") == "Shift+Num1" and key_text("ALT-N") == "Opt+N", "short key labels", key_text("ALT-N"))
+check(
+    key_text("ALT-CTRL-SHIFT-NUMPADMULTIPLY") == "Ctrl+Opt+Shift+Num*" and key_text("NUMPADDIVIDE") == "Num/",
+    "numpad * and / labels (the phone main bar keys)",
+    key_text("NUMPADDIVIDE"),
+)
 
 SAVE = r"""
 DruidKitDB = {
