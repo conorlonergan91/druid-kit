@@ -458,7 +458,7 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   (bear)), whether you wear that mode's whole saved set ("! Gear: only 9 of 14 healing pieces on (you wear the
   questing set)"), party view on/off, auto-Greed on/off, all in words, updated every second and on gear changes.
   The phone's Options page shows it live at the top (a picture, like the buttons).
-- Controller (Joy-Cons): WoW Forever's own Gamepad UI (Options > Gameplay > Gamepad (Alpha)) does interact, bags,
+- Controller (Joy-Cons): WoW Forever's own Gamepad UI (Options > Gameplay > Gamepad) does interact, bags,
   vendors, quests, menus and targeting; spells stay on the phone. `/dk pad gamepad` says how to turn it on and
   whether old DruidPad pad bindings are left; `/dk pad gamepad off` (out of combat) removes exactly those (yours stay),
   sets GamePadEmulateShift/Ctrl back to PADLTRIGGER/PADLSHOULDER where they were NONE, saves once, reload popup.

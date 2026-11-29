@@ -184,7 +184,7 @@ printed={}; SlashCmdList.DRUIDKIT("pad gamepad"); help=table.concat(printed, " "
 printed={}; SlashCmdList.DRUIDKIT("pad gamepad off")
 gp={tostring(ACTION.PAD2), tostring(ACTION.PADLTRIGGER), ACTION.PAD3, CV.GamePadEmulateShift, CV.GamePadEmulateCtrl}
 """)
-check("Enable Gamepad UI (Alpha)" in L.globals().help, "controller: points to Forever's own Gamepad UI")
+check("Enable Gamepad UI" in L.globals().help, "controller: points to Forever's own Gamepad UI")
 gp = list(L.globals().gp.values())
 check(gp == ["nil", "nil", "MYOWNTHING", "PADLTRIGGER", "PADLSHOULDER"], "gamepad off: ours removed, yours kept", gp)
 done("pad_test")

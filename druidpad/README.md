@@ -106,7 +106,7 @@ moving, the camera, talking to NPCs, looting, bags, merchants, trainers, quest w
    run, then Connect. Paired together, they should act as one controller; holding Capture and Home for a few
    seconds switches between one combined controller and two (Apple's way on iPhone and iPad; recent macOS should
    match).
-2. In WoW: Esc > Options > Gameplay > **Gamepad (Alpha)** > tick **Enable Gamepad UI (Alpha)**. Keyboard and mouse
+2. In WoW: Esc > Options > Gameplay > **Gamepad** > tick **Enable Gamepad UI**. Keyboard and mouse
    (and so the phone) keep working next to it.
 3. Its buttons are fixed. Forever's own button prompts on screen show what each one does in a window. Leave the
    controller's own action bars empty (Edit Mode's Compact Action Bar keeps them small), since spells come from

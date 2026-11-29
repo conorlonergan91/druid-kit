@@ -297,7 +297,7 @@ local function bindKeys()
 end
 
 -- Controller (Joy-Cons) -----------------------------------------------------------------
--- WoW Forever has its own controller interface (Options > Gameplay > Gamepad (Alpha) > Enable Gamepad UI (Alpha)):
+-- WoW Forever has its own controller interface (Options > Gameplay > Gamepad > Enable Gamepad UI):
 -- interact, loot, bags, vendors, quests, menus and targeting, with fixed buttons. Spells stay on the phone.
 -- An earlier DruidPad bound the buttons itself (/dk pad gamepad); /dk pad gamepad off takes exactly those away again
 -- and gives ZL and L back their default Shift and Ctrl roles.
@@ -321,8 +321,8 @@ end
 
 local function gamepadCommand(arg)
   if arg ~= "off" then
-    say("controller: use WoW Forever's own controller interface. Esc > Options > Gameplay > Gamepad (Alpha) > tick "
-      .. "Enable Gamepad UI (Alpha). X talks to people, B goes back, LB+RB+B opens your bags; spells stay on the phone.")
+    say("controller: use WoW Forever's own controller interface. Esc > Options > Gameplay > Gamepad > tick "
+      .. "Enable Gamepad UI. X talks to people, B goes back, LB+RB+B opens your bags; spells stay on the phone.")
     local n = oldGamepadLeft()
     if n > 0 then say(("%d controller buttons still have DruidPad's old bindings: /dk pad gamepad off removes them."):format(n)) end
     return
@@ -342,7 +342,7 @@ local function gamepadCommand(arg)
     end
   end
   if removed > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
-  say(("controller: removed %d old DruidPad button bindings%s. Now tick Enable Gamepad UI (Alpha) in Options > Gameplay > Gamepad (Alpha)."):format(
+  say(("controller: removed %d old DruidPad button bindings%s. Now tick Enable Gamepad UI in Options > Gameplay > Gamepad."):format(
     removed, restored > 0 and ", ZL and L are Shift and Ctrl again" or ""))
   if removed > 0 and DruidKit_AskReload then DruidKit_AskReload() end
 end
