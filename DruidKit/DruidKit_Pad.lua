@@ -6,6 +6,7 @@
 --   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
 --   /dk pad         status
 --   /dk pad status on|off|reset   the Druid Kit status line (mode, gear set worn, party view, auto-Greed)
+--   /dk pad bar on|off|reset      the phone bar (a copy of your bars for the phone while the Gamepad UI hides them)
 --   /dk pad gamepad [off]         how to turn on WoW Forever's controller interface; off = remove old DruidPad pad bindings
 --
 -- Keys: one keypress = one click on one of your buttons = one spell. Nothing here casts by itself.
@@ -440,6 +441,129 @@ end
 
 local function shown(f) return f and f.IsVisible and try(f.IsVisible, f) and true or false end
 
+-- Phone bar ---------------------------------------------------------------------------
+-- With WoW Forever's Gamepad UI on, Blizzard's action bars are hidden but their keys still cast. The phone's pictures
+-- come from the screen, so Druid Kit shows a slim copy for it to crop: the main bar (it follows Bear, Cat and Prowl),
+-- the Shift row, the bottom-right bar and the forms, with cooldowns, range and mana. Display only: no clicks, no keys,
+-- nothing secure (no taint). It shows by itself only while the Blizzard bars are hidden; Shift+drag moves it;
+-- /dk pad bar off|on|reset.
+local PB_SIZE, PB_GAP = 26, 2
+local PB_ROWS = { { "ACTIONBUTTON", 12 }, { "MULTIACTIONBAR1BUTTON", 12 }, { "MULTIACTIONBAR2BUTTON", 12 },
+                  { "SHAPESHIFTBUTTON", 10 } }
+local PB_BASE = { MULTIACTIONBAR1BUTTON = 60, MULTIACTIONBAR2BUTTON = 48 }   -- their action slots: 61-72, 49-60
+local phoneBar
+
+-- the action slot behind main bar key n right now: a druid form swaps in its own page (Cat 73+, Prowl 85+, Bear 97+)
+local function mainSlot(n)
+  local bonus = plain(try(GetBonusBarOffset)) or 0
+  local page = plain(try(GetActionBarPage)) or 1
+  if page == 1 and type(bonus) == "number" and bonus > 0 then return (5 + bonus) * 12 + n end   -- Cat 1: 73+
+  return ((type(page) == "number" and page or 1) - 1) * 12 + n
+end
+DruidKit_PadMainSlot = mainSlot
+local function pbSlot(bind, i) return bind == "ACTIONBUTTON" and mainSlot(i) or (PB_BASE[bind] + i) end
+
+local function pbSettings()
+  DruidKitDB = DruidKitDB or {}
+  DruidKitDB.padBar = DruidKitDB.padBar or {}
+  return DruidKitDB.padBar
+end
+local function blizzardBarsHidden() return not shown(_G.ActionButton1) end
+
+local function pbUpdateButton(b)
+  local tex, on
+  if b.bind == "SHAPESHIFTBUTTON" then
+    local icon, active = try(GetShapeshiftFormInfo, b.i)
+    tex, on = plain(icon), plain(active)
+    b.ring:SetShown(on == true)   -- the form you're in: a white frame round it (a shape, not only a colour)
+    local start, dur = try(GetShapeshiftFormCooldown, b.i)
+    if start then pcall(b.cd.SetCooldown, b.cd, start, dur) end
+  else
+    local slot = pbSlot(b.bind, b.i)
+    tex = plain(try(GetActionTexture, slot))
+    local cd = (C_ActionBar and C_ActionBar.GetActionCooldown) and try(C_ActionBar.GetActionCooldown, slot)
+    if type(cd) == "table" then pcall(b.cd.SetCooldown, b.cd, cd.startTime, cd.duration)
+    else local start, dur = try(GetActionCooldown, slot); if start then pcall(b.cd.SetCooldown, b.cd, start, dur) end end
+    local usable, noMana = try(IsUsableAction, slot)
+    local inRange = try(IsActionInRange, slot)
+    usable, noMana, inRange = plain(usable), plain(noMana), plain(inRange)
+    if inRange == false then b.icon:SetVertexColor(0.9, 0.25, 0.25)        -- out of range (as Blizzard shows it)
+    elseif noMana == true then b.icon:SetVertexColor(0.35, 0.45, 1)        -- not enough mana
+    elseif usable == false then b.icon:SetVertexColor(0.4, 0.4, 0.4)       -- can't use now
+    else b.icon:SetVertexColor(1, 1, 1) end
+  end
+  b.has = tex ~= nil
+  b.icon:SetTexture(tex)
+  b:SetAlpha(b.has and 1 or 0.25)
+end
+
+local function pbUpdate()
+  if not phoneBar then return end
+  local want = blizzardBarsHidden() and not pbSettings().off
+  if want ~= phoneBar:IsShown() then phoneBar:SetShown(want) end
+  if not want then return end
+  for _, b in ipairs(phoneBar.all) do pbUpdateButton(b) end
+end
+DruidKit_PadBarUpdate = pbUpdate
+
+local function pbHome(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -130) end
+local function buildPhoneBar()
+  local rows = #PB_ROWS
+  local f = CreateFrame("Frame", "DruidKitPhoneBar", UIParent)
+  f:SetSize(12 * (PB_SIZE + PB_GAP) + PB_GAP + 8, rows * (PB_SIZE + PB_GAP) + PB_GAP + 8)
+  f:SetFrameStrata("LOW"); f:SetClampedToScreen(true)
+  local pos = pbSettings()
+  if pos.point then f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0) else pbHome(f) end
+  f.bg = f:CreateTexture(nil, "BACKGROUND"); f.bg:SetAllPoints(); f.bg:SetColorTexture(0, 0, 0, 0.75)   -- plain: icons only
+  f.all, f.btn = {}, {}
+  for r, row in ipairs(PB_ROWS) do
+    local bind, n = row[1], row[2]
+    f.btn[bind] = {}
+    for i = 1, n do
+      local b = CreateFrame("Frame", nil, f)
+      b:SetSize(PB_SIZE, PB_SIZE)
+      b:SetPoint("TOPLEFT", 4 + PB_GAP + (i - 1) * (PB_SIZE + PB_GAP), -(4 + PB_GAP + (r - 1) * (PB_SIZE + PB_GAP)))
+      b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetAllPoints(); b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+      b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate"); b.cd:SetAllPoints()
+      if b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(false) end
+      b.ring = b:CreateTexture(nil, "OVERLAY"); b.ring:SetPoint("TOPLEFT", -2, 2); b.ring:SetPoint("BOTTOMRIGHT", 2, -2)
+      b.ring:SetColorTexture(1, 1, 1, 0.9); b.ring:SetDrawLayer("BACKGROUND"); b.ring:Hide()
+      b.bind, b.i = bind, i
+      f.btn[bind][i] = b
+      f.all[#f.all + 1] = b
+    end
+  end
+  f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(s) if IsShiftKeyDown and IsShiftKeyDown() then s:StartMoving() end end)
+  f:SetScript("OnDragStop", function(s)
+    s:StopMovingOrSizing()
+    local point, _, _, x, y = s:GetPoint(1)
+    local p = pbSettings(); p.point, p.x, p.y = point, x, y
+  end)
+  f:SetScript("OnEnter", function(s)
+    GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Druid Kit phone bar", 1, 1, 1)
+    GameTooltip:AddLine("Your bars for DruidPad's pictures while the Gamepad UI hides Blizzard's. Use your keys or the phone.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Shift+drag to move. /dk pad bar off to hide.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  f:Hide()
+  phoneBar = f
+  if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(0.2, pbUpdate) end
+  pbUpdate()
+end
+
+local function barCommand(arg)
+  local p = pbSettings()
+  if arg == "off" then p.off = true; say("phone bar off: the phone shows spell names without pictures while the Gamepad UI is on.")
+  elseif arg == "on" then p.off = nil; say("phone bar on: it shows while the Gamepad UI hides Blizzard's bars (Shift+drag to move). /reload so the phone finds it.")
+  elseif arg == "reset" then p.point, p.x, p.y = nil, nil, nil; if phoneBar then pbHome(phoneBar) end; say("phone bar back in its place. /reload so the phone finds it.")
+  else say("phone bar: " .. (p.off and "off" or (phoneBar and phoneBar:IsShown() and "on screen" or "waiting (Blizzard's bars are showing)")) .. ". /dk pad bar on|off|reset") end
+  pbUpdate()
+end
+
+
 local function export()
   DruidKitDB = DruidKitDB or {}
   local items = {}
@@ -449,12 +573,16 @@ local function export()
     for i = 1, n do
       local f = _G[prefix .. i]
       local r = shown(f) and rect(f)
+      local pb = not r and phoneBar and phoneBar:IsShown() and phoneBar.btn[bind] and phoneBar.btn[bind][i]
+      if pb and pb.has then r = rect(pb) end   -- Gamepad UI on: Druid Kit's phone bar stands in for the hidden bar
       if r then
         local key = GetBindingKey and GetBindingKey(bind .. i)
         local label
         if bind == "SHAPESHIFTBUTTON" then
           label = formName(i)
           if not key and label and GetBindingKey then key = GetBindingKey("SPELL " .. label) end
+        elseif pb then
+          label = actionLabel(bind == "ACTIONBUTTON" and i or pbSlot(bind, i))   -- caster spell for the main bar
         else
           label = actionLabel(f.action or (f.GetAttribute and f:GetAttribute("action")) or (bind == "ACTIONBUTTON" and i) or nil)
         end
@@ -538,6 +666,7 @@ function DruidKit_PadCommand(arg)
   local a = ((arg or ""):match("^(%S*)") or ""):lower()
   if a == "keys" then bindKeys()
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
+  elseif a == "bar" then barCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
     local n = export()
@@ -551,7 +680,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys, %d of %d pet keys and %d of %d option keys set, pad map %s."):format(have,
       CARDS * TARGET, pets, CARDS * PET_ITEMS, opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad gamepad (controller help)")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad bar on|off|reset · /dk pad gamepad (controller help)")
   end
 end
 
@@ -578,6 +707,8 @@ ev:SetScript("OnEvent", function(_, e)
     if not ok then say("DruidPad keys failed to load: " .. tostring(err)) end
     ok, err = pcall(buildStatus)
     if not ok then say("status line failed to load: " .. tostring(err)) end
+    ok, err = pcall(buildPhoneBar)
+    if not ok then say("phone bar failed to load: " .. tostring(err)) end
     return
   end
   if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end

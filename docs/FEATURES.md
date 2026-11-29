@@ -462,6 +462,10 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   vendors, quests, menus and targeting; spells stay on the phone. `/dk pad gamepad` says how to turn it on and
   whether old DruidPad pad bindings are left; `/dk pad gamepad off` (out of combat) removes exactly those (yours stay),
   sets GamePadEmulateShift/Ctrl back to PADLTRIGGER/PADLSHOULDER where they were NONE, saves once, reload popup.
+- Phone bar (`/dk pad bar on|off|reset`, Shift+drag): while the Gamepad UI hides Blizzard's bars (their keys still
+  cast), Druid Kit shows a display-only copy (main bar by form page, Shift row slots 61-72, bottom-right 49-60, forms
+  with a white frame on the active one; cooldowns, range, mana) and the save points the phone's bar tiles at it.
+  Hides itself when ActionButton1 is visible again. No clicks, no secure frames.
 - Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
   "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
   the fight (Druid Kit's own queue).

@@ -113,7 +113,12 @@ moving, the camera, talking to NPCs, looting, bags, merchants, trainers, quest w
 3. Its buttons are fixed. Forever's own button prompts on screen show what each one does in a window. Leave the
    controller's own action bars empty (Edit Mode's Compact Action Bar keeps them small), since spells come from
    the phone.
-4. Typing (chat, whispers, names) still needs a keyboard.
+4. The Gamepad UI hides Blizzard's action bars, but their keys still cast, so the phone keeps working. For its
+   pictures, Druid Kit then shows a slim **phone bar** (top left): your main bar (it follows Bear, Cat and Prowl),
+   the Shift row, the bottom-right bar and your forms, with cooldowns, range and mana. It's only a picture for the
+   phone (no clicks) and hides by itself when Blizzard's bars are back. Shift+drag moves it (then `/reload` so the
+   phone finds it again); `/dk pad bar off` hides it (the phone then shows names only).
+5. Typing (chat, whispers, names) still needs a keyboard.
 
 Druid Kit's own windows (bag check, steps, guide) aren't controller windows: use the phone's Kit and Options pages
 for those. `/dk pad gamepad` prints these steps in game.

@@ -190,4 +190,9 @@ gp={tostring(ACTION.PAD2), tostring(ACTION.PADLTRIGGER), ACTION.PAD3, CV.GamePad
 check("Enable Gamepad UI" in L.globals().help, "controller: points to Forever's own Gamepad UI")
 gp = list(L.globals().gp.values())
 check(gp == ["nil", "nil", "MYOWNTHING", "PADLTRIGGER", "PADLSHOULDER"], "gamepad off: ours removed, yours kept", gp)
+# phone bar (Gamepad UI hides Blizzard's bars): which action slot a main bar key shows in each form
+L.execute("GetActionBarPage=function() return 1 end; BONUS=0; GetBonusBarOffset=function() return BONUS end")
+slots = [L.execute(f"BONUS={b}; return DruidKit_PadMainSlot(3)") for b in (0, 1, 2, 3)]
+check(slots == [3, 75, 87, 99], "main bar key 3: caster 3, Cat 75, Prowl 87, Bear 99", slots)
+check(L.eval("DruidKitPhoneBar ~= nil"), "the phone bar exists (it shows only while Blizzard's bars are hidden)")
 done("pad_test")
