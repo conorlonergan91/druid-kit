@@ -77,6 +77,7 @@ combat; a change ends with the reload prompt (taint rules).
 | Option+W (or Ctrl+W) | TOGGLEAUTORUN | autorun (set by /dk keys) |
 | Shift+1 … Shift+8, Shift+F | action bar slots | bar layouts (/dk bars) |
 | Numpad 1-9, 0, `.`, `+`, `-` (plain, Shift, Ctrl, Alt, Ctrl+Shift = party person 1-5) | CLICK DruidKitPad<person>_<n> | DruidPad party keys: card spell buttons, fixes, target (/dk pad keys; sent by the phone) |
+| Controller (/dk pad gamepad): A, B, X, Y = keys 3, 2, 4, 1; D-pad = 5-8; L/R = Bear/Cat; ZL jump; ZR next enemy; + autorun; sticks pressed = map / interact | ACTIONBUTTON1-8, SHAPESHIFTBUTTON1/3, JUMP, TARGETNEARESTENEMY, TOGGLEAUTORUN, TOGGLEWORLDMAP, INTERACTTARGET | Joy-Cons with WoW's controller mode (GamePadEnable 1) |
 | Ctrl+Opt (CTRL-ALT) + Numpad 1-9, 0 | CLICK DruidKitPadOpt_<name> | DruidPad Options: healer / bear mode, save healer / bear gear, party view on / off / preview, auto-Greed on / off, reload (/dk pad keys; sent by the phone) |
 
 Step window buttons: Back · Done · Skip (Unskip on a skipped step) · Lore · Keys · Hide (row 1); < Prev · Next > · Go · Now · Vendor · Buff (row 2; Buff is a secure button on UIParent placed over the row, so the window stays free to move and hide in combat).

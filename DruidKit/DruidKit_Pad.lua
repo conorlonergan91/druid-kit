@@ -6,6 +6,7 @@
 --   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
 --   /dk pad         status
 --   /dk pad status on|off|reset   the Druid Kit status line (mode, gear set worn, party view, auto-Greed)
+--   /dk pad gamepad [list]        bind the controller's (Joy-Cons') buttons, free ones only, out of combat
 --
 -- Keys: one keypress = one click on one of your buttons = one spell. Nothing here casts by itself.
 -- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
@@ -295,6 +296,65 @@ local function bindKeys()
   if bound > 0 and DruidKit_AskReload then DruidKit_AskReload() end
 end
 
+-- Controller (Joy-Cons) -----------------------------------------------------------------
+-- WoW's own controller mode (/console GamePadEnable 1) moves and turns by itself, but every button needs a binding,
+-- like a key. /dk pad gamepad binds the free ones to this druid layout (out of combat, free buttons only, saved).
+-- Buttons by position (Nintendo labels in brackets); WoW's PAD1-4 = bottom, right, left, top.
+local GAMEPAD = {
+  { "PAD2", "ACTIONBUTTON3", "right button (A): key 3, MAIN" },
+  { "PAD1", "ACTIONBUTTON2", "bottom (B): key 2" },
+  { "PAD4", "ACTIONBUTTON4", "top (X): key 4" },
+  { "PAD3", "ACTIONBUTTON1", "left (Y): key 1" },
+  { "PADDUP", "ACTIONBUTTON5", "D-pad up: key 5" },
+  { "PADDRIGHT", "ACTIONBUTTON6", "D-pad right: key 6" },
+  { "PADDDOWN", "ACTIONBUTTON7", "D-pad down: key 7" },
+  { "PADDLEFT", "ACTIONBUTTON8", "D-pad left: key 8" },
+  { "PADLSHOULDER", "SHAPESHIFTBUTTON1", "L: Bear Form (form button 1)" },
+  { "PADRSHOULDER", "SHAPESHIFTBUTTON3", "R: Cat Form (form button 3)" },
+  { "PADLTRIGGER", "JUMP", "ZL: jump" },
+  { "PADRTRIGGER", "TARGETNEARESTENEMY", "ZR: next enemy" },
+  { "PADFORWARD", "TOGGLEAUTORUN", "+: autorun" },
+  { "PADLSTICK", "TOGGLEWORLDMAP", "press the left stick: map" },
+  { "PADRSTICK", "INTERACTTARGET", "press the right stick: talk to / loot your target" },
+}
+DruidKit_PadGamepad = GAMEPAD
+-- WoW makes ZL a Shift key and L a Ctrl key by default; here they are jump and Bear Form instead.
+local GAMEPAD_CVARS = { GamePadEmulateShift = "NONE", GamePadEmulateCtrl = "NONE" }
+
+local function bindGamepad(arg)
+  if arg == "list" then
+    for _, g in ipairs(GAMEPAD) do say(g[3] .. "  [" .. g[1] .. (GetBindingAction and GetBindingAction(g[1]) == g[2] and ", set]" or ", not set]")) end
+    return
+  end
+  if InCombatLockdown() then say("can't change buttons in combat. Try again after the fight.") return end
+  if not (SetBinding and GetBindingAction) then say("this client can't bind controller buttons.") return end
+  local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+  local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if get and tostring(try(get, "GamePadEnable")) ~= "1" then
+    say("controller mode is off: type /console GamePadEnable 1, then /dk pad gamepad again.")
+    return
+  end
+  if set then for cvar, value in pairs(GAMEPAD_CVARS) do try(set, cvar, value) end end
+  local bound, kept, taken, failed = 0, 0, {}, {}
+  for _, g in ipairs(GAMEPAD) do
+    local current = GetBindingAction(g[1]) or ""
+    if current == g[2] then
+      kept = kept + 1
+    elseif current ~= "" then
+      table.insert(taken, g[1] .. " (" .. current .. ")")   -- you chose something for it: leave it
+    elseif try(SetBinding, g[1], g[2]) then
+      bound = bound + 1
+    else
+      table.insert(failed, g[1])
+    end
+  end
+  if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
+  say(("controller: %d buttons bound, %d already set. ZL is jump and L is Bear Form (not Shift/Ctrl). /dk pad gamepad list shows them all."):format(bound, kept))
+  if #taken > 0 then say("these buttons do something else already, so I left them: " .. table.concat(taken, ", ")) end
+  if #failed > 0 then say("this client didn't take: " .. table.concat(failed, ", ")) end
+  if bound > 0 and DruidKit_AskReload then DruidKit_AskReload() end
+end
+
 -- Screen map ----------------------------------------------------------------------------
 -- Rects are fractions of the game screen (0-1, top-left origin), so the Mac can crop any resolution.
 local function round(x) return math.floor(x * 100000 + 0.5) / 100000 end
@@ -416,6 +476,7 @@ function DruidKit_PadCommand(arg)
   local a = ((arg or ""):match("^(%S*)") or ""):lower()
   if a == "keys" then bindKeys()
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
+  elseif a == "gamepad" or a == "joycon" then bindGamepad(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
     local n = export()
     say(("pad map: %d buttons noted. Type /reload to write it for the phone."):format(n))
@@ -426,7 +487,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys and %d of %d option keys set, pad map %s."):format(have, CARDS * TARGET,
       opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad gamepad (controller buttons)")
   end
 end
 

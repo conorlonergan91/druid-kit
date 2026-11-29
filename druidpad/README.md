@@ -99,12 +99,36 @@ screen, and turn the phone sideways.
 
 ## Joy-Cons
 
-Pair them in System Settings > Bluetooth: hold the small sync button on each Joy-Con's rail until the lights run.
-Try WoW's own controller mode first, because it gives you camera and targeting: `/console GamePadEnable 1`, then look
-for a Controller section in Options. If WoW Forever doesn't support that, `python3 druidpad/druidpad.py --joycon`
-turns the buttons into keys (from Terminal for now, not DruidPad.app, so Terminal needs Accessibility for this). The left stick is W/S and strafe Q/E, the right stick turns A/D, A/B/X/Y are keys
-3/2/4/1, the D-pad is 5-8, L/R are Bear and Cat Form, ZL jumps, ZR targets, − is Esc and + is autorun. Use
-`--list-buttons` to see each button's name, and change the mapping under `"joycon"` in `layout.json`.
+1. Pair them in System Settings > Bluetooth: hold the small sync button on each Joy-Con's rail until the lights
+   run, then Connect. Paired together, they should act as one controller; holding Capture and Home for a few
+   seconds switches between one combined controller and two (Apple's way on iPhone and iPad; recent macOS should
+   match).
+2. Turn on WoW's own controller mode: `/console GamePadEnable 1`. The sticks move you and turn the camera.
+3. Type `/dk pad gamepad`. WoW's buttons do nothing until they have bindings, like keys; this binds the free ones
+   (out of combat, buttons you set yourself are left alone) and says what it did:
+
+| Button | Does |
+|---|---|
+| A (right) | key 3, MAIN |
+| B (bottom) | key 2 |
+| X (top) | key 4 |
+| Y (left) | key 1 |
+| D-pad up / right / down / left | keys 5 / 6 / 7 / 8 |
+| L / R | Bear Form / Cat Form |
+| ZL | jump |
+| ZR | next enemy |
+| + | autorun |
+| − | Esc (WoW's own setting) |
+| Press the left stick | map |
+| Press the right stick | talk to / loot your target |
+
+It also turns off WoW's habit of making ZL a Shift key and L a Ctrl key. Buttons are named by position, as
+WoW counts them; if A and B come out swapped, change them in Options > Keybindings (press the button to bind it).
+`/dk pad gamepad list` shows the layout and which buttons are set.
+
+Only if WoW's controller mode doesn't work: `python3 druidpad/druidpad.py --joycon` turns the buttons into keys
+(from Terminal, so Terminal would need Accessibility). `--list-buttons` shows each button's name; the mapping is
+under `"joycon"` in `layout.json`.
 
 ## The grip for iPhone 16
 
