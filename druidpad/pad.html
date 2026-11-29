@@ -12,7 +12,8 @@
   /* Druid Kit look (docs/UI_STYLE.md): dark forest panels, bark border, gold, leaf green; words first, colour second */
   :root { --bg: #0b130d; --panel: #142218; --btn: #1b2d20; --bark: #5a4630; --gold: #d9ad4c; --leaf: #7fd35b;
           --text: #fff; --muted: #c9d2c4; --alert: #ff7c0a; --gap: 6px; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
     font-family: "Friz Quadrata", -apple-system, system-ui, sans-serif; touch-action: manipulation; }
   body { display: flex; flex-direction: column; gap: var(--gap);
@@ -40,7 +41,10 @@
   .b .l { position: relative; font-size: 15px; font-weight: 700; padding: 0 4px; line-height: 1.15;
     text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .b.live .l { display: none; }
-  .b .l small { font-size: 12px; font-weight: 600; }
+  /* names only: caster spell, then one short line per form, kept clear of MAIN (top) and the key (bottom) */
+  .b.forms .l { font-size: 13px; padding: 16px 3px 20px; max-width: 100%; }
+  .b .l small { display: block; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; }
   .b .k { position: absolute; right: 3px; bottom: 3px; font-size: 15px; font-weight: 800; padding: 1px 5px;
     border-radius: 5px; background: rgba(0,0,0,.72); color: #fff; }
   .b.main { border: 4px solid var(--gold); }
@@ -56,7 +60,11 @@
   #party { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: var(--gap); }
   .card { position: relative; border-radius: 8px; overflow: hidden; background: #000; }
   .card canvas { width: 100%; height: 100%; display: block; }
-  .card .who { position: absolute; left: 6px; top: 4px; font-size: 13px; color: var(--muted); }
+  .card .who { position: absolute; left: 6px; top: 4px; font-size: 13px; font-weight: 700; color: var(--muted);
+    background: rgba(0,0,0,.72); border-radius: 4px; padding: 0 5px; }
+  .card .nopic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 22px 10px 8px; color: var(--muted); font-size: 15px; }
+  #party.live .nopic { display: none; }
   .card.waiting { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 15px; }
   .extra { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
 
@@ -74,7 +82,7 @@ const token = new URLSearchParams(location.search).get("t") || "";
 const q = (extra) => "?t=" + encodeURIComponent(token) + (extra || "");
 const $ = (s, el) => (el || document).querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-let page = "fight", view = null, live = false, sayUntil = 0, loopId = 0;
+let page = "fight", view = null, live = false, sayUntil = 0, loopId = 0, picWhy = "";
 try { page = localStorage.getItem("druidpad.page") || "fight"; } catch (_) {}
 
 function setStatus(kind, text) {
@@ -87,15 +95,12 @@ function setStatus(kind, text) {
 function tileEl(t) {
   const forms = (t && t.forms) || [];
   if (!t || (!t.live && !t.label && !forms.length)) return el("div", "b empty");   // nothing on that game button
-  const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (t.id.startsWith("kit:") ? " text" : ""));
+  const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (t.id.startsWith("kit:") ? " text" : "") + (forms.length ? " forms" : ""));
   b.dataset.id = t.id;
   if (t.live) b.appendChild(el("canvas"));
   // without a picture: the caster spell, then what this key casts in each form (the picture shows that by itself)
   const l = el("span", "l", t.label || (forms.length ? "" : "?"));
-  forms.forEach((f, i) => {
-    if (i || t.label) l.appendChild(el("br"));
-    l.appendChild(el("small", "", f.form + ": " + f.name));
-  });
+  forms.forEach(f => l.appendChild(el("small", "", f.form + ": " + f.name)));
   b.appendChild(l);
   b.appendChild(el("span", "k", t.ok ? t.key : "no key"));
   b.addEventListener("pointerdown", e => { e.preventDefault(); press(b, { id: t.id }); });
@@ -126,6 +131,8 @@ function render() {
     for (const c of view.cards) {
       const card = el("div", "card"); card.dataset.card = c.card; card.dataset.aspect = c.aspect;
       card.appendChild(el("canvas"));
+      card.appendChild(el("span", "who", c.unit === "player" ? "Card 1 · you" : "Card " + c.card));
+      card.appendChild(el("div", "nopic", "No picture yet, so no spells to tap: a tap targets this person"));
       card.addEventListener("pointerdown", e => { e.preventDefault(); tapCard(card, e); });
       grid.appendChild(card);
     }
@@ -163,10 +170,11 @@ async function frameLoop(id) {
   while (id === loopId) {
     try {
       const r = await fetch("/frame.jpg" + q("&page=" + page), { cache: "no-store" });
-      if (r.status === 204) {
-        setLive(false); setStatus("bad", r.headers.get("X-Why") || "No picture");
+      if (r.status === 204) {   // no picture: names and keys instead; poll() says why
+        setLive(false); picWhy = r.headers.get("X-Why") || "no picture";
         await new Promise(res => setTimeout(res, 1500)); continue;
       }
+      picWhy = "";
       const sprite = JSON.parse(r.headers.get("X-Sprite") || "{}");
       const bmp = await createImageBitmap(await r.blob());
       if (id !== loopId) return;
@@ -185,13 +193,14 @@ async function frameLoop(id) {
       });
       bmp.close && bmp.close();
     } catch (_) {
-      setStatus("bad", "Mac not reachable"); await new Promise(res => setTimeout(res, 1500));
+      picWhy = "Mac not reachable"; await new Promise(res => setTimeout(res, 1500));
     }
   }
 }
 function setLive(on) {
   if (on === live) return; live = on;
   document.querySelectorAll(".b").forEach(b => b.classList.toggle("live", on && !!$("canvas", b)));
+  const party = $("#party"); if (party) party.classList.toggle("live", on);
 }
 
 // ---- taps -----------------------------------------------------------------------------------
@@ -208,30 +217,47 @@ async function press(target, body) {
 }
 
 function tapCard(card, e) {
+  const n = parseInt(card.dataset.card, 10);
+  if (!live) return press(card, { card: n, target: true });   // can't see the spells: never cast blind
   const c = $("canvas", card), box = c.getBoundingClientRect();
   const f = fit(box.width, box.height, parseFloat(card.dataset.aspect) || 3.3);
   const fx = (e.clientX - box.left - f.x) / f.w, fy = (e.clientY - box.top - f.y) / f.h;
   if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
-  press(card, { card: parseInt(card.dataset.card, 10), fx, fy });
+  press(card, { card: n, fx, fy });
 }
 
 // ---- pages ----------------------------------------------------------------------------------
 async function go(p) {
   page = p; try { localStorage.setItem("druidpad.page", p); } catch (_) {}
-  try { view = await (await fetch("/view" + q("&page=" + p))).json(); }
+  let r;
+  try { r = await fetch("/view" + q("&page=" + p)); }
   catch (_) { setStatus("bad", "Mac not reachable"); return; }
+  if (r.status === 404 && p !== "fight") return go("fight");   // a page that's gone from layout.json
+  if (r.status === 403) { setStatus("bad", "Wrong link: open the phone link from DruidPad on the Mac again"); return; }
+  view = await r.json();
   live = false; render();
   loopId++; if (view.kind !== "kit") frameLoop(loopId);
 }
 
+// one status line, most important first: words only, the border colour just repeats them
 async function poll() {
   try {
-    const j = await (await fetch("/status" + q(), { cache: "no-store" })).json();
+    const j = await (await fetch("/status" + q("&page=" + page), { cache: "no-store" })).json();
     if (j.map) setStatus("bad", j.map);
-    else if (!j.wow) setStatus("bad", "WoW not in front");
+    else if (!j.wow) setStatus("bad", "WoW not in front: taps wait");
+    else if (!live && picWhy && view && view.kind !== "kit") setStatus("ok", "Connected · names only: " + (j.pictures || picWhy).replace(/^no picture:?\s*/, "").replace(/^\((.*)\)$/, "$1"));
     else setStatus("ok", live ? "Connected · live" : "Connected");
   } catch (_) { setStatus("bad", "Mac not reachable"); }
 }
+
+// keep the phone awake while you play (iOS 16.4+); it lets go by itself when the page is hidden
+let wake = null;
+async function stayAwake() {
+  try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); } }
+  catch (_) {}
+}
+document.addEventListener("pointerdown", stayAwake, { passive: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { stayAwake(); poll(); } });
 
 window.addEventListener("resize", () => view && render());
 go(page).then(() => { poll(); setInterval(poll, 3000); });

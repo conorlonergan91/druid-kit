@@ -446,17 +446,27 @@ A MacBook has no numpad, so these keys are free; the phone sends them.
 - Every /reload and logout writes where each button is (`DruidKitDB.pad`): bars, stance bar, the party cards and
   their buttons, Druid Kit's keys, and the name of every spell on each form's bar. Solo, the card places from the
   last save in a party are kept. Moved the party view or a bar? /reload so the phone knows.
-- Proxies keep the last copy through combat (the party view can't change in combat either) and update after it.
+- Proxies follow each card button the moment the party view changes it (spell, person, shown or hidden), and keep
+  the last copy through combat (the party view can't change in combat either). A tap where the game wouldn't take
+  a click, such as a hidden ! or T, or P, C or R out of combat, or an empty spell button, targets that person,
+  just as a click there does in game.
+- Two taps at once are sent one after the other, so their Shift/Ctrl/Alt never mix.
+- No picture of the party cards (no Screen Recording yet): each card says so, and a tap on it only targets that
+  person. The phone never casts a spell it can't show you.
 - `/dk pad` (and the other `/dk` commands) work as before: the pad command is added without changing Druid Kit's.
 - On the phone, a button with no key says "no key"; a button not on screen shows its spell name instead of a picture;
-  the status box says in words what was cast ("Rejuvenation on party member 2"), or why nothing was
+  the status box says in words what was cast ("Rejuvenation on card 2"; card 1 is you), or why nothing was
   ("WoW not in front", "Mac not reachable").
 - Forms: the main bar keys follow Bear, Cat, Prowl and Moonkin by themselves (the pictures are the real bar; a tap
   sends the same key, the game casts that form's spell). Without pictures each key lists its spell per form, and
   so does the message after a tap ("Moonfire / Bear Maul"), whatever form you were in at /reload.
+- The phone's status box shows one thing at a time, most important first: no pad map, WoW not in front,
+  names only (and why there are no pictures), or connected. "No party cards" shows on the Party page only, so
+  playing solo is quiet. The phone stays awake while the page is open (iOS 16.4+).
 - DruidPad.app: Accessibility and Screen Recording go to DruidPad, never to Terminal. Its menu bar item reads
   "DruidPad", or "DruidPad !" when something needs you, and its menu says in words whether keys and pictures are
-  allowed, whether the pad map is there and whether WoW is in front. The phone link page and token are readable by
+  allowed, what the pad map holds and when it was saved, whether the phone is connected and whether WoW is in
+  front. Opening DruidPad again while it runs shows the phone link page. The phone link page and token are readable by
   you only.
 
 ## Helpers: HUD, rest prompt, catch-up, professions

@@ -260,7 +260,13 @@ def sprite_plan(pm: PadMap, view: dict, tile_px: int = 112, card_w: int = 520) -
 
 
 def press_target(pm: PadMap, req: dict) -> Item | None:
-    """What a tap means: {'id': 'bar:ACTIONBUTTON3'} or {'card': 2, 'fx': 0.4, 'fy': 0.8}."""
+    """What a tap means: {'id': 'bar:ACTIONBUTTON3'}, {'card': 2, 'fx': 0.4, 'fy': 0.8}, or {'card': 2, 'target':
+    true} (the phone has no picture of the card, so it only targets: no spell cast blind)."""
+    if "card" in req and req.get("target") is True:
+        try:
+            return pm.items.get(f"card:{int(req['card'])}:13")
+        except (TypeError, ValueError):
+            return None
     if "card" in req:
         try:
             card, fx, fy = int(req["card"]), float(req["fx"]), float(req["fy"])

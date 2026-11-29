@@ -54,7 +54,7 @@ def pictures_allowed(ask=False):
     return bool(fn()) if fn else None
 
 
-def status_lines(keys, pictures, map_status, wow_front):
+def status_lines(keys, pictures, map_status, wow_front, summary="", phone=False):
     """What the menu says, in words. Returns (lines, needs_you)."""
     lines = [
         {True: "Keys: allowed", False: "Keys: not allowed yet. Choose Allow keys"}.get(keys, "Keys: macOS can't say"),
@@ -62,7 +62,8 @@ def status_lines(keys, pictures, map_status, wow_front):
             True: "Pictures: allowed",
             False: "Pictures: not allowed yet. Choose Allow pictures, then reopen DruidPad",
         }.get(pictures, "Pictures: macOS can't say"),
-        map_status or "Pad map: ready",
+        map_status or summary or "Pad map: ready",
+        "Phone: connected" if phone else "Phone: not connected. Choose Show phone link",
         "WoW: in front" if wow_front else "WoW: not in front (taps wait until it is)",
     ]
     return lines, keys is False or pictures is False or bool(map_status)
@@ -129,7 +130,14 @@ def run():
 
         @objc.python_method
         def refresh(self):
-            lines, needs = status_lines(keys_allowed(), pictures_allowed(), state.status(), presser.wow_in_front())
+            lines, needs = status_lines(
+                keys_allowed(),
+                pictures_allowed(),
+                state.status(),
+                presser.wow_in_front(),
+                state.summary(),
+                state.phone_connected(),
+            )
             self.item.button().setTitle_("DruidPad !" if needs else "DruidPad")
             if lines == self.lines:
                 return
@@ -169,10 +177,15 @@ def run():
         def stop_(self, _sender):
             NSApplication.sharedApplication().terminate_(None)
 
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _visible):
+            open_url(LINK)  # opening DruidPad again while it runs shows the phone link instead of doing nothing
+            return True
+
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
     menu = DruidPadMenu.alloc().init()
     menu.setUp()
+    app.setDelegate_(menu)
     print("DruidPad app ready; phone link page:", LINK, flush=True)
     if keys_allowed() is False:
         keys_allowed(ask=True)  # macOS's own prompt; it also puts DruidPad in the Accessibility list

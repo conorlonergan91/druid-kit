@@ -20,6 +20,7 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -41,6 +42,7 @@ class State:
     def __init__(self, saved, layout):
         self.saved, self.layout = saved, layout
         self.mtime, self.pm, self.lock = 0.0, PadMap(), threading.Lock()
+        self.phone_seen = 0.0  # last time the phone asked for anything (with the right link)
         self.refresh()
 
     def refresh(self):
@@ -61,13 +63,26 @@ class State:
         c = len(pm.cards())
         print(f"pad map: {n} bar buttons, {c} party cards ({path})", flush=True)
 
-    def status(self):
+    def status(self, page=None):
+        """What needs doing, in words ("" = nothing). Party cards matter only on the Party page: solo is normal."""
         pm = self.pm
         if not pm.items:
             return "No pad map yet: in game type /dk pad keys, then /reload"
-        if not pm.cards():
+        if page == "party" and not pm.cards():
             return "No party cards yet: join a party (or /dk party test), then /reload"
         return ""
+
+    def summary(self):
+        """One line for the Mac's menu: what the save holds and when it was written."""
+        pm = self.pm
+        if not pm.items:
+            return ""
+        bars = sum(1 for i in pm.items.values() if i.kind == "bar")
+        when = time.strftime("%H:%M", time.localtime(pm.saved_at)) if pm.saved_at else "?"
+        return f"Pad map: {bars} bar buttons, {len(pm.cards())} party cards (saved {when})"
+
+    def phone_connected(self, within=10.0):
+        return time.time() - self.phone_seen < within
 
 
 def make_handler(state, presser, capture, token):
@@ -97,7 +112,10 @@ def make_handler(state, presser, capture, token):
             return parse_qs(urlparse(self.path).query)
 
         def _token_ok(self):
-            return secrets.compare_digest(self._q().get("t", [""])[0], token)
+            ok = secrets.compare_digest(self._q().get("t", [""])[0].encode("utf-8"), token.encode("utf-8"))
+            if ok:
+                state.phone_seen = time.time()
+            return ok
 
         def do_GET(self):
             path = urlparse(self.path).path
@@ -126,10 +144,13 @@ def make_handler(state, presser, capture, token):
                 sprite = {p["id"]: p["dst"] for p in plan}
                 return self._send(200, jpg, "image/jpeg", {"X-Sprite": json.dumps(sprite, separators=(",", ":"))})
             if path == "/status":
-                return self._send(
-                    200,
-                    json.dumps({"wow": presser.wow_in_front(), "map": state.status(), "saved": state.pm.saved_at}),
-                )
+                body = {
+                    "wow": presser.wow_in_front(),
+                    "map": state.status(page),
+                    "saved": state.pm.saved_at,
+                    "pictures": getattr(capture, "why", "") or "",
+                }
+                return self._send(200, json.dumps(body))
             self._send(404, "{}")
 
         def do_POST(self):
@@ -157,11 +178,21 @@ def make_handler(state, presser, capture, token):
             ok = presser.tap(it.key)
             who = state.pm.items.get(f"card:{it.card}") if it.card else None
             what = say_pressed(state.pm, it) if it.kind == "bar" else (it.label or "")
-            if who and who.unit:
-                what += " on you" if who.unit == "player" else " on party member " + who.unit.replace("party", "")
+            if who:  # the cards as the phone shows them: card 1 is you
+                what = (what + " " if what else "") + ("on you" if who.unit == "player" else f"on card {it.card}")
             self._send(200, json.dumps({"ok": ok, "what": what, "why": "" if ok else "WoW is not the front window"}))
 
     return Handler
+
+
+def bonjour_name():
+    """This Mac's Bonjour name (e.g. 'Your-MacBook.local'): it keeps working when the router gives a new address."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        out = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=2)
+        name = out.stdout.strip()
+        if out.returncode == 0 and name:
+            return name + ".local"
+    return ""
 
 
 def lan_ip():
@@ -264,12 +295,18 @@ def qr_svg(url):
     return svg.decode("utf-8") if isinstance(svg, bytes) else svg
 
 
-def write_link_page(path, url):
+def write_link_page(path, url, alt_url=""):
     """A page on the Mac with the phone link and its QR code. Only you can read it: the link is the password."""
     import html
 
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     svg = qr_svg(url)
+    alt_html = (
+        "<p>Or by name: it keeps working when your router gives the Mac a new address. Use this one for the Home "
+        f"Screen if it opens on the phone:<br><code>{html.escape(alt_url)}</code></p>"
+        if alt_url
+        else ""
+    )
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>DruidPad phone link</title>
 <style>body{{font:20px -apple-system,Helvetica,sans-serif;max-width:40em;margin:2em auto;padding:0 1em;
@@ -279,6 +316,7 @@ padding:4px 8px}} li{{margin:.4em 0}}</style></head><body>
 <h1>DruidPad is on</h1>
 {f'<div class="qr">{svg}</div>' if svg else ""}
 <p>Phone link:<br><code>{html.escape(url)}</code></p>
+{alt_html}
 <ol><li>Put the iPhone on the same Wi-Fi as this Mac.</li>
 <li>{"Point the iPhone camera at the code and tap the link" if svg else "Type the link into Safari on the iPhone"}.</li>
 <li>In Safari: Share, then Add to Home Screen. Open it from there and turn the phone sideways.</li></ol>
@@ -314,9 +352,12 @@ def start(saved=None, layout_path=None, port=8765, dry_run=False, any_app=False,
     state = State(saved, layout)
     token = read_token(token_file or os.path.join(HERE, ".druidpad_token"))
     srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(state, presser, capture, token))
-    url = f"http://{lan_ip()}:{srv.server_address[1]}/?t={token}"
+    port = srv.server_address[1]
+    url = f"http://{lan_ip()}:{port}/?t={token}"
+    name = bonjour_name()
+    alt = f"http://{name}:{port}/?t={token}" if name else ""
     if link_file:
-        write_link_page(link_file, url)
+        write_link_page(link_file, url, alt)
     return srv, url, state, presser, capture, layout
 
 
@@ -351,6 +392,9 @@ def main():
     if state.status():
         print(state.status(), flush=True)
     print(f"DruidPad ready. On your iPhone open:\n\n    {url}\n", flush=True)
+    name = bonjour_name()
+    if name:
+        print(f"or by name (keeps working when the Mac gets a new address):\n\n    {url.replace(lan_ip(), name)}\n")
     try:
         import qrcode  # optional: python3 -m pip install qrcode
 

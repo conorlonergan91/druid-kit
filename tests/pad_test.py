@@ -18,7 +18,10 @@ base = base.replace(
 )
 L.execute(base)
 L.execute(
-    "local cf=CreateFrame; CreateFrame=function(...) local f=cf(...); f.SetAttribute=function(s,k,v) s.attrs=s.attrs or {}; s.attrs[k]=v end; f.GetAttribute=function(s,k) return s.attrs and s.attrs[k] end; return f end"
+    "local cf=CreateFrame; CreateFrame=function(...) local f=cf(...); f.SetAttribute=function(s,k,v) s.attrs=s.attrs or {}; s.attrs[k]=v end; f.GetAttribute=function(s,k) return s.attrs and s.attrs[k] end; f.EnableMouse=function(s,on) s.mouse=on and true or false end; f.IsMouseEnabled=function(s) return s.mouse ~= false end; return f end"
+)
+L.execute(
+    "function hooksecurefunc(t,name,fn) local orig=t[name]; t[name]=function(...) local a,b,c=orig(...); fn(...); return a,b,c end end"
 )
 L.execute(r"""
 DruidKitDB={}
@@ -70,7 +73,8 @@ DruidKit_PartyCommand("test")
 c2=_G.DruidKitPartyCard2
 c2.unit="party1"; c2:SetAttribute("unit","party1")
 c2.btns[1]:SetAttribute("type","action"); c2.btns[1]:SetAttribute("action",4); c2.btns[1]:SetAttribute("unit","party1"); c2.btns[1].spell="Rejuvenation"
-c2.cureP:SetAttribute("unit","party1")
+c2.btns[1]:EnableMouse(true)
+c2.cureP:SetAttribute("unit","party1"); c2.cureP:EnableMouse(true)   -- P shown: they're poisoned
 DruidKit_PadSync()
 p=_G.DruidKitPad2_1
 t=_G.DruidKitPad2_13
@@ -82,6 +86,22 @@ print("sync", s)
 check(s[:3] == ["action", "4", "party1"], "proxy copies the card button (spell slot and person)", s)
 check(s[3:5] == ["target", "party1"], "last proxy targets that person", s)
 check(s[5:] == ["Cure Poison", "party1"], "fix proxy copies Cure Poison on that person", s)
+L.execute(r"""
+c2.cureP:EnableMouse(false)   -- the party view hides P (poison gone): a click there targets the person
+hid={fix.attrs.type, tostring(fix.attrs.unit), tostring(fix.attrs.spell)}
+c2.cureP:EnableMouse(true)
+back={fix.attrs.type, tostring(fix.attrs.spell)}
+c2.btns[3]:EnableMouse(false)
+empty={_G.DruidKitPad2_3.attrs.type, tostring(_G.DruidKitPad2_3.attrs.unit)}
+c2.btns[1]:SetAttribute("action", 5)
+moved=tostring(p.attrs.action)
+""")
+check(list(L.globals().hid.values()) == ["target", "party1", "nil"], "hidden fix: a tap there targets, as in game")
+check(list(L.globals().back.values()) == ["spell", "Cure Poison"], "shown again: the proxy casts it again")
+check(list(L.globals().empty.values()) == ["target", "party1"], "empty spell button: a tap there targets")
+check(L.eval("moved") == "5", "a card button's new spell reaches the proxy at once (no /reload, no wait)")
+L.execute("COMBAT=true; ok=pcall(function() c2.cureP:EnableMouse(false) end); COMBAT=false")
+check(L.eval("ok") and L.eval("fix.attrs.type") == "spell", "in combat the proxy keeps its copy (no SetAttribute)")
 check(
     L.eval("DruidKit_PadKey(2,1)") == "SHIFT-NUMPAD1" and L.eval("DruidKit_PadKey(5,13)") == "CTRL-SHIFT-NUMPADMINUS",
     "keys: person by modifier, button by numpad key",

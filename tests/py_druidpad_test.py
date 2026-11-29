@@ -62,6 +62,8 @@ check(pm.hit(5, 0.5, 0.5) is None, "no card, nothing pressed")
 check(press_target(pm, {"card": 2, "fx": 1.5, "fy": 0.2}) is None, "taps outside the card are ignored")
 check(press_target(pm, {"id": "card:2:1"}) is None, "card buttons can't be pressed by id (only by place)")
 check(press_target(pm, {"id": "bar:ACTIONBUTTON3"}).key == "3", "bar tile by id")
+t = press_target(pm, {"card": 2, "target": True, "fx": 0.35, "fy": 0.73})
+check(t and t.item == 13, "no picture on the phone: a card tap only targets, never a spell", t)
 
 layout = load_layout()
 fight = page_view(pm, layout, "fight")
@@ -104,7 +106,8 @@ r = post("/press?t=tok", {"card": 2, "fx": 0.35, "fy": 0.73})
 check(
     r.get("ok") and sender.log == ["down SHIFT-NUMPAD1", "up SHIFT-NUMPAD1"], "one tap = one keypress", (r, sender.log)
 )
-check("Rejuvenation" in r.get("what", ""), "the phone is told what was cast", r)
+check(r.get("what") == "Rejuvenation on card 2", "the phone is told what was cast, on which card", r)
+check(state.phone_connected(), "the Mac knows the phone is there")
 check(post("/press?t=bad", {"id": "bar:ACTIONBUTTON3"}).get("status") == 403, "wrong link can't press keys")
 r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
@@ -139,6 +142,33 @@ sender.log.clear()
 r = post("/press?t=tok", {"id": "bar:ACTIONBUTTON3"})
 check(sender.log == ["down 3", "up 3"], "in any form the tap presses the same key 3 (the game picks the spell)")
 check(r.get("what") == "Moonfire / Cat Rake / Prowl Ravage / Bear Demoralizing Roar", "tap message names each form", r)
+
+# solo: no party cards is normal, only the Party page asks for them
+solo = PadMap.from_db({"pad": {"items": [{"id": "bar:ACTIONBUTTON3", "kind": "bar", "key": "3"}]}})
+state.pm = solo
+check(state.status() == "" and state.status("fight") == "", "solo: no 'join a party' nag on the Fight page")
+check("join a party" in state.status("party"), "the Party page says how to get the cards")
+s = json.loads(urllib.request.urlopen(base + "/status?t=tok&page=fight").read())
+check(s["map"] == "" and s["pictures"], "status: per page, and why there are no pictures", s)
+check("1 party cards" not in state.summary() and state.summary().startswith("Pad map: 1 bar buttons"), "summary")
+
+# two taps at the same moment never mix their modifier keys
+import time as _t  # noqa: E402
+
+
+class SlowSender(DrySender):
+    def down(self, key):
+        super().down(key)
+        _t.sleep(0.02)
+
+
+slow = SlowSender()
+pr = Presser(slow, ["wow"], True)
+ts = [threading.Thread(target=pr.tap, args=(k,)) for k in ("SHIFT-NUMPAD1", "3")]
+[t.start() for t in ts]
+[t.join() for t in ts]
+pairs = [slow.log[i : i + 2] for i in range(0, 4, 2)]
+check(all(p[0].split()[1] == p[1].split()[1] for p in pairs), "each tap is down+up before the next one", slow.log)
 srv.shutdown()
 os.unlink(tmp.name)
 done("py_druidpad_test")

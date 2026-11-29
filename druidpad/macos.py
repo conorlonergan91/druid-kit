@@ -85,6 +85,7 @@ class Presser:
 
     def __init__(self, sender, app_names, any_app=False):
         self.sender, self.app_names, self.any_app = sender, [n.lower() for n in app_names], any_app
+        self.lock = threading.Lock()  # one tap at a time: two at once would mix their Shift/Ctrl/Alt
 
     def wow_in_front(self):
         if self.any_app:
@@ -93,11 +94,14 @@ class Presser:
         return any(n in name for n in self.app_names)
 
     def tap(self, key):
-        if not parse_key(key) or not self.wow_in_front():
+        if not parse_key(key):
             return False
-        self.sender.down(key)
-        time.sleep(0.03)
-        self.sender.up(key)
+        with self.lock:
+            if not self.wow_in_front():
+                return False
+            self.sender.down(key)
+            time.sleep(0.04)
+            self.sender.up(key)
         return True
 
 
@@ -114,6 +118,7 @@ class MacCapture:
         self.app_names = [n.lower() for n in app_names]
         self.wid, self.wid_at = None, 0.0
         self.sck = None
+        self.sck_win, self.sck_at = None, 0.0
         self.why = ""
 
     def _window(self):
@@ -152,16 +157,19 @@ class MacCapture:
             import ScreenCaptureKit as SCK
         except ImportError:
             return None
-        box, ev = {}, threading.Event()
+        win = self.sck_win if self.sck_win is not None and time.time() - self.sck_at < 2 else None
+        if win is None or win.windowID() != wid:  # asking macOS for the window list is slow: once every 2 s
+            box, ev = {}, threading.Event()
 
-        def got_content(content, err):
-            box["content"] = content
-            ev.set()
+            def got_content(content, err):
+                box["content"] = content
+                ev.set()
 
-        SCK.SCShareableContent.getShareableContentWithCompletionHandler_(got_content)
-        if not ev.wait(2) or not box.get("content"):
-            return None
-        win = next((w for w in box["content"].windows() if w.windowID() == wid), None)
+            SCK.SCShareableContent.getShareableContentWithCompletionHandler_(got_content)
+            if not ev.wait(2) or not box.get("content"):
+                return None
+            win = next((w for w in box["content"].windows() if w.windowID() == wid), None)
+            self.sck_win, self.sck_at = win, time.time()
         if win is None:
             return None
         flt = SCK.SCContentFilter.alloc().initWithDesktopIndependentWindow_(win)

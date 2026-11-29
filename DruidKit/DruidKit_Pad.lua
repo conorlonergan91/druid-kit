@@ -12,7 +12,7 @@
 --   . Thorns (T), + Revive/Rebirth (R), - target that person.
 -- Taint: keys change only on /dk pad keys, out of combat, never at login, and end with the reload popup.
 -- Proxy buttons copy the card buttons' attributes out of combat; in combat they keep the last copy (the cards
--- can't change in combat either).
+-- can't change in combat either). A spot the game wouldn't click (hidden fix, empty spell button) targets instead.
 
 local CARDS, BTNS = 5, 7
 local KEYS = { "NUMPAD1", "NUMPAD2", "NUMPAD3", "NUMPAD4", "NUMPAD5", "NUMPAD6", "NUMPAD7",
@@ -72,26 +72,60 @@ local function build()
 end
 
 -- Copy the cards' buttons (spell slot, person) onto the proxies. Out of combat only.
+-- A proxy does what a click on that spot of the card does in game: a hidden fix (! T, or P C R out of combat) or an
+-- empty spell button takes no clicks there, so the click falls through to the card and targets the person.
+local function cardUnit(i, c)   -- the attribute first: the party view sets it a moment before c.unit
+  return c and ((c.GetAttribute and c:GetAttribute("unit")) or c.unit) or (i == 1 and "player" or ("party" .. (i - 1)))
+end
+local function clickable(s)
+  if not (s and s.GetAttribute) then return false end
+  if s.IsMouseEnabled and s:IsMouseEnabled() == false then return false end
+  return true
+end
+local function syncOne(i, k)
+  if InCombatLockdown() then syncPending = true; return end
+  local p = proxies[i] and proxies[i][k]
+  if not p then return end
+  local c = card(i)
+  local s = (k ~= TARGET) and source(c, k) or nil
+  if s and clickable(s) then
+    for _, a in ipairs(COPY) do p:SetAttribute(a, s:GetAttribute(a)) end
+  else
+    for _, a in ipairs(COPY) do p:SetAttribute(a, nil) end
+    p:SetAttribute("type", "target"); p:SetAttribute("unit", cardUnit(i, c))
+  end
+end
+
+-- Follow the party view the moment it changes a button (spell, person, shown or hidden): no waiting, no guessing.
+local hooked = {}
+local function follow(f, i, k)
+  if not f or hooked[f] or not hooksecurefunc then return end
+  hooked[f] = true
+  pcall(hooksecurefunc, f, "SetAttribute", function() syncOne(i, k) end)
+  pcall(hooksecurefunc, f, "EnableMouse", function() syncOne(i, k) end)
+end
+
 local function sync()
   if InCombatLockdown() then syncPending = true; return end
   syncPending = false
   for i = 1, CARDS do
     local c = card(i)
-    local unit = c and (c.unit or (c.GetAttribute and c:GetAttribute("unit"))) or (i == 1 and "player" or ("party" .. (i - 1)))
-    for k = 1, TARGET do
-      local p = proxies[i] and proxies[i][k]
-      if p then
-        if k == TARGET then
-          p:SetAttribute("type", "target"); p:SetAttribute("unit", unit)
-        else
-          local s = source(c, k)
-          for _, a in ipairs(COPY) do p:SetAttribute(a, s and s.GetAttribute and s:GetAttribute(a) or nil) end
-        end
-      end
+    if c then
+      follow(c, i, TARGET)
+      for k = 1, TARGET - 1 do follow(source(c, k), i, k) end
     end
+    for k = 1, TARGET do syncOne(i, k) end
   end
 end
 DruidKit_PadSync = sync
+
+local syncSoon = false
+local function scheduleSync()   -- many events come at once (a form change fires one per bar slot): sync once
+  if syncSoon then return end
+  syncSoon = true
+  local function run() syncSoon = false; sync() end
+  if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
+end
 
 -- Keys ----------------------------------------------------------------------------------
 local function bindKeys()
@@ -261,7 +295,7 @@ end
 -- Events ----------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-                     "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED" }) do
+                     "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
@@ -271,7 +305,7 @@ ev:SetScript("OnEvent", function(_, e)
     return
   end
   if e == "PLAYER_LOGOUT" then pcall(export) return end   -- also runs on /reload: the map is always fresh
+  if e == "PLAYER_REGEN_DISABLED" then sync() return end   -- last moment before combat: P, C and R now take clicks
   if e == "PLAYER_REGEN_ENABLED" and not syncPending then return end
-  -- after the party view has placed its spells (it does so on the same events)
-  if C_Timer and C_Timer.After then C_Timer.After(0.5, sync) else sync() end
+  scheduleSync()   -- after the party view has placed its spells (it does so on the same events)
 end)

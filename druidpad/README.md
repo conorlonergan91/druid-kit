@@ -20,7 +20,7 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
 - **Utility:** the Shift row (Mark of the Wild, Thorns, food, hearthstone, herbs, potion, Revive, Moonglade) and forms.
 - **Kit:** Druid Kit's windows and modes (steps, heal/quest mode, autorun, bag check, Go to, guide).
 
-The top-right box says in words what happened: "Rejuvenation on party member 2", "WoW not in front", "Mac not reachable".
+The top-right box says in words what happened: "Rejuvenation on card 2" (card 1 is you), "WoW not in front", "Mac not reachable".
 
 ## 1. In game (once)
 
@@ -54,11 +54,15 @@ Terminal (anything you run in Terminal would get them too).
    **Screen & System Audio Recording** (to see your buttons).
 4. In DruidPad's menu choose **Stop DruidPad**, then open it again so macOS uses both.
 
-The menu says in words what works: `Keys: allowed`, `Pictures: allowed`, the pad map, and whether WoW is in front.
-The menu bar reads **DruidPad !** when something needs you. **Show phone link** opens the link page again.
+The menu says in words what works: `Keys: allowed`, `Pictures: allowed`, what the pad map holds, whether the phone
+is connected and whether WoW is in front. The menu bar reads **DruidPad !** when something needs you. **Show phone
+link** (or opening DruidPad again) shows the link page.
 
 - The link looks like `http://192.168.1.20:8765/?t=...`. The `t=` part is a password, so only your phone can press
   keys. It stays the same every time. Use DruidPad on your home Wi-Fi, not on public Wi-Fi.
+- The page also shows a link by the Mac's name (`http://Your-Mac.local:8765/...`). It keeps working when the
+  router gives the Mac a new address, so use that one for the Home Screen if it opens on the phone.
+- The phone stays awake while DruidPad is open on it (iOS 16.4 or newer).
 - The app finds Druid Kit's save in your WoW folder by itself.
 - No pictures yet (no Screen Recording permission, or WoW minimised)? The phone still works and shows spell names
   and keys instead.
