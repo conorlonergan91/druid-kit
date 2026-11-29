@@ -458,11 +458,10 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   (bear)), whether you wear that mode's whole saved set ("! Gear: only 9 of 14 healing pieces on (you wear the
   questing set)"), party view on/off, auto-Greed on/off, all in words, updated every second and on gear changes.
   The phone's Options page shows it live at the top (a picture, like the buttons).
-- Controller (Joy-Cons, WoW's own controller mode): `/dk pad gamepad` binds the free buttons (A key 3 MAIN, B 2,
-  X 4, Y 1, D-pad 5-8, L Bear, R Cat, ZL jump, ZR next enemy, + autorun, left stick map, right stick
-  interact) out of combat, leaves buttons you set alone, saves once, ends with the reload popup, and sets
-  GamePadEmulateShift/Ctrl to NONE so ZL and L are buttons. Controller mode off: it says how to turn it on.
-  `/dk pad gamepad list` shows each button and whether it's set.
+- Controller (Joy-Cons): WoW Forever's own Gamepad UI (Options > Gameplay > Gamepad (Alpha)) does interact, bags,
+  vendors, quests, menus and targeting; spells stay on the phone. `/dk pad gamepad` says how to turn it on and
+  whether old DruidPad pad bindings are left; `/dk pad gamepad off` (out of combat) removes exactly those (yours stay),
+  sets GamePadEmulateShift/Ctrl back to PADLTRIGGER/PADLSHOULDER where they were NONE, saves once, reload popup.
 - Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
   "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
   the fight (Druid Kit's own queue).

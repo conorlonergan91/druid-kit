@@ -174,18 +174,17 @@ local k=0 for _,t in ipairs(DruidKitDB.pad.items) do if t.kind=="card" or t.kind
 kept=k
 """)
 check(L.eval("kept") >= 2, "solo save keeps the card places from the last party save", L.eval("kept"))
-# controller (Joy-Cons): /dk pad gamepad binds free buttons; ZL and L stop being Shift and Ctrl
+# controller: Forever's own Gamepad UI; /dk pad gamepad off removes only DruidPad's old pad bindings
 L.execute(r"""
-CV={ GamePadEnable="1", GamePadEmulateShift="PADLTRIGGER", GamePadEmulateCtrl="PADLSHOULDER" }
+CV={ GamePadEmulateShift="NONE", GamePadEmulateCtrl="NONE" }
 GetCVar=function(k) return CV[k] end; SetCVar=function(k,v) CV[k]=v end
-ACTION.PADRSTICK="TOGGLEMINIMAP"
+ACTION.PAD2="ACTIONBUTTON3"; ACTION.PADLTRIGGER="JUMP"; ACTION.PAD3="MYOWNTHING"
 SetBinding=function(k,a) ACTION[k]=a; return true end
-printed={}; SlashCmdList.DRUIDKIT("pad gamepad")
-gp={ACTION.PAD2, ACTION.PADLTRIGGER, ACTION.PADRSTICK, CV.GamePadEmulateShift, CV.GamePadEmulateCtrl}
+printed={}; SlashCmdList.DRUIDKIT("pad gamepad"); help=table.concat(printed, " ")
+printed={}; SlashCmdList.DRUIDKIT("pad gamepad off")
+gp={tostring(ACTION.PAD2), tostring(ACTION.PADLTRIGGER), ACTION.PAD3, CV.GamePadEmulateShift, CV.GamePadEmulateCtrl}
 """)
+check("Enable Gamepad UI (Alpha)" in L.globals().help, "controller: points to Forever's own Gamepad UI")
 gp = list(L.globals().gp.values())
-check(
-    gp == ["ACTIONBUTTON3", "JUMP", "TOGGLEMINIMAP", "NONE", "NONE"], "controller: A = key 3, ZL jumps, yours kept", gp
-)
-check("14 buttons bound" in " ".join(L.globals().printed.values()), "controller: says what it bound")
+check(gp == ["nil", "nil", "MYOWNTHING", "PADLTRIGGER", "PADLSHOULDER"], "gamepad off: ours removed, yours kept", gp)
 done("pad_test")

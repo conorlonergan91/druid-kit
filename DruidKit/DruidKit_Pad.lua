@@ -6,7 +6,7 @@
 --   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
 --   /dk pad         status
 --   /dk pad status on|off|reset   the Druid Kit status line (mode, gear set worn, party view, auto-Greed)
---   /dk pad gamepad [list]        bind the controller's (Joy-Cons') buttons, free ones only, out of combat
+--   /dk pad gamepad [off]         how to turn on WoW Forever's controller interface; off = remove old DruidPad pad bindings
 --
 -- Keys: one keypress = one click on one of your buttons = one spell. Nothing here casts by itself.
 -- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
@@ -297,62 +297,54 @@ local function bindKeys()
 end
 
 -- Controller (Joy-Cons) -----------------------------------------------------------------
--- WoW's own controller mode (/console GamePadEnable 1) moves and turns by itself, but every button needs a binding,
--- like a key. /dk pad gamepad binds the free ones to this druid layout (out of combat, free buttons only, saved).
--- Buttons by position (Nintendo labels in brackets); WoW's PAD1-4 = bottom, right, left, top.
-local GAMEPAD = {
-  { "PAD2", "ACTIONBUTTON3", "right button (A): key 3, MAIN" },
-  { "PAD1", "ACTIONBUTTON2", "bottom (B): key 2" },
-  { "PAD4", "ACTIONBUTTON4", "top (X): key 4" },
-  { "PAD3", "ACTIONBUTTON1", "left (Y): key 1" },
-  { "PADDUP", "ACTIONBUTTON5", "D-pad up: key 5" },
-  { "PADDRIGHT", "ACTIONBUTTON6", "D-pad right: key 6" },
-  { "PADDDOWN", "ACTIONBUTTON7", "D-pad down: key 7" },
-  { "PADDLEFT", "ACTIONBUTTON8", "D-pad left: key 8" },
-  { "PADLSHOULDER", "SHAPESHIFTBUTTON1", "L: Bear Form (form button 1)" },
-  { "PADRSHOULDER", "SHAPESHIFTBUTTON3", "R: Cat Form (form button 3)" },
-  { "PADLTRIGGER", "JUMP", "ZL: jump" },
-  { "PADRTRIGGER", "TARGETNEARESTENEMY", "ZR: next enemy" },
-  { "PADFORWARD", "TOGGLEAUTORUN", "+: autorun" },
-  { "PADLSTICK", "TOGGLEWORLDMAP", "press the left stick: map" },
-  { "PADRSTICK", "INTERACTTARGET", "press the right stick: talk to / loot your target" },
+-- WoW Forever has its own controller interface (Options > Gameplay > Gamepad (Alpha) > Enable Gamepad UI (Alpha)):
+-- interact, loot, bags, vendors, quests, menus and targeting, with fixed buttons. Spells stay on the phone.
+-- An earlier DruidPad bound the buttons itself (/dk pad gamepad); /dk pad gamepad off takes exactly those away again
+-- and gives ZL and L back their default Shift and Ctrl roles.
+local OLD_GAMEPAD = {
+  PAD2 = "ACTIONBUTTON3", PAD1 = "ACTIONBUTTON2", PAD4 = "ACTIONBUTTON4", PAD3 = "ACTIONBUTTON1",
+  PADDUP = "ACTIONBUTTON5", PADDRIGHT = "ACTIONBUTTON6", PADDDOWN = "ACTIONBUTTON7", PADDLEFT = "ACTIONBUTTON8",
+  PADLSHOULDER = "SHAPESHIFTBUTTON1", PADRSHOULDER = "SHAPESHIFTBUTTON3", PADLTRIGGER = "JUMP",
+  PADRTRIGGER = "TARGETNEARESTENEMY", PADFORWARD = "TOGGLEAUTORUN", PADLSTICK = "TOGGLEWORLDMAP",
+  PADRSTICK = "INTERACTTARGET",
 }
-DruidKit_PadGamepad = GAMEPAD
--- WoW makes ZL a Shift key and L a Ctrl key by default; here they are jump and Bear Form instead.
-local GAMEPAD_CVARS = { GamePadEmulateShift = "NONE", GamePadEmulateCtrl = "NONE" }
+DruidKit_PadOldGamepad = OLD_GAMEPAD
+local GAMEPAD_DEFAULT_CVARS = { GamePadEmulateShift = "PADLTRIGGER", GamePadEmulateCtrl = "PADLSHOULDER" }
 
-local function bindGamepad(arg)
-  if arg == "list" then
-    for _, g in ipairs(GAMEPAD) do say(g[3] .. "  [" .. g[1] .. (GetBindingAction and GetBindingAction(g[1]) == g[2] and ", set]" or ", not set]")) end
+local function oldGamepadLeft()
+  local n = 0
+  for button, action in pairs(OLD_GAMEPAD) do
+    if GetBindingAction and GetBindingAction(button) == action then n = n + 1 end
+  end
+  return n
+end
+
+local function gamepadCommand(arg)
+  if arg ~= "off" then
+    say("controller: use WoW Forever's own controller interface. Esc > Options > Gameplay > Gamepad (Alpha) > tick "
+      .. "Enable Gamepad UI (Alpha). X talks to people, B goes back, LB+RB+B opens your bags; spells stay on the phone.")
+    local n = oldGamepadLeft()
+    if n > 0 then say(("%d controller buttons still have DruidPad's old bindings: /dk pad gamepad off removes them."):format(n)) end
     return
   end
   if InCombatLockdown() then say("can't change buttons in combat. Try again after the fight.") return end
-  if not (SetBinding and GetBindingAction) then say("this client can't bind controller buttons.") return end
+  if not (SetBinding and GetBindingAction) then return end
+  local removed = 0
+  for button, action in pairs(OLD_GAMEPAD) do
+    if GetBindingAction(button) == action and try(SetBinding, button) then removed = removed + 1 end   -- only ours
+  end
   local get = (C_CVar and C_CVar.GetCVar) or GetCVar
   local set = (C_CVar and C_CVar.SetCVar) or SetCVar
-  if get and tostring(try(get, "GamePadEnable")) ~= "1" then
-    say("controller mode is off: type /console GamePadEnable 1, then /dk pad gamepad again.")
-    return
-  end
-  if set then for cvar, value in pairs(GAMEPAD_CVARS) do try(set, cvar, value) end end
-  local bound, kept, taken, failed = 0, 0, {}, {}
-  for _, g in ipairs(GAMEPAD) do
-    local current = GetBindingAction(g[1]) or ""
-    if current == g[2] then
-      kept = kept + 1
-    elseif current ~= "" then
-      table.insert(taken, g[1] .. " (" .. current .. ")")   -- you chose something for it: leave it
-    elseif try(SetBinding, g[1], g[2]) then
-      bound = bound + 1
-    else
-      table.insert(failed, g[1])
+  local restored = 0
+  if get and set then
+    for cvar, value in pairs(GAMEPAD_DEFAULT_CVARS) do
+      if tostring(try(get, cvar)) == "NONE" then try(set, cvar, value); restored = restored + 1 end   -- we set NONE
     end
   end
-  if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
-  say(("controller: %d buttons bound, %d already set. ZL is jump and L is Bear Form (not Shift/Ctrl). /dk pad gamepad list shows them all."):format(bound, kept))
-  if #taken > 0 then say("these buttons do something else already, so I left them: " .. table.concat(taken, ", ")) end
-  if #failed > 0 then say("this client didn't take: " .. table.concat(failed, ", ")) end
-  if bound > 0 and DruidKit_AskReload then DruidKit_AskReload() end
+  if removed > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
+  say(("controller: removed %d old DruidPad button bindings%s. Now tick Enable Gamepad UI (Alpha) in Options > Gameplay > Gamepad (Alpha)."):format(
+    removed, restored > 0 and ", ZL and L are Shift and Ctrl again" or ""))
+  if removed > 0 and DruidKit_AskReload then DruidKit_AskReload() end
 end
 
 -- Screen map ----------------------------------------------------------------------------
@@ -476,7 +468,7 @@ function DruidKit_PadCommand(arg)
   local a = ((arg or ""):match("^(%S*)") or ""):lower()
   if a == "keys" then bindKeys()
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
-  elseif a == "gamepad" or a == "joycon" then bindGamepad(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
+  elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
     local n = export()
     say(("pad map: %d buttons noted. Type /reload to write it for the phone."):format(n))
@@ -487,7 +479,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys and %d of %d option keys set, pad map %s."):format(have, CARDS * TARGET,
       opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad gamepad (controller buttons)")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad gamepad (controller help)")
   end
 end
 

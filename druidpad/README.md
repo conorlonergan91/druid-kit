@@ -99,36 +99,29 @@ screen, and turn the phone sideways.
 
 ## Joy-Cons
 
+Spells are on the phone; the Joy-Cons do everything else through WoW Forever's own controller interface:
+moving, the camera, talking to NPCs, looting, bags, merchants, trainers, quest windows, menus and targeting.
+
 1. Pair them in System Settings > Bluetooth: hold the small sync button on each Joy-Con's rail until the lights
    run, then Connect. Paired together, they should act as one controller; holding Capture and Home for a few
    seconds switches between one combined controller and two (Apple's way on iPhone and iPad; recent macOS should
    match).
-2. Turn on WoW's own controller mode: `/console GamePadEnable 1`. The sticks move you and turn the camera.
-3. Type `/dk pad gamepad`. WoW's buttons do nothing until they have bindings, like keys; this binds the free ones
-   (out of combat, buttons you set yourself are left alone) and says what it did:
+2. In WoW: Esc > Options > Gameplay > **Gamepad (Alpha)** > tick **Enable Gamepad UI (Alpha)**. Keyboard and mouse
+   (and so the phone) keep working next to it.
+3. Its buttons are fixed. Forever's own button prompts on screen show what each one does in a window. Leave the
+   controller's own action bars empty (Edit Mode's Compact Action Bar keeps them small), since spells come from
+   the phone.
+4. Typing (chat, whispers, names) still needs a keyboard.
 
-| Button | Does |
-|---|---|
-| A (right) | key 3, MAIN |
-| B (bottom) | key 2 |
-| X (top) | key 4 |
-| Y (left) | key 1 |
-| D-pad up / right / down / left | keys 5 / 6 / 7 / 8 |
-| L / R | Bear Form / Cat Form |
-| ZL | jump |
-| ZR | next enemy |
-| + | autorun |
-| − | Esc (WoW's own setting) |
-| Press the left stick | map |
-| Press the right stick | talk to / loot your target |
+Druid Kit's own windows (bag check, steps, guide) aren't controller windows: use the phone's Kit and Options pages
+for those. `/dk pad gamepad` prints these steps in game.
 
-It also turns off WoW's habit of making ZL a Shift key and L a Ctrl key. Buttons are named by position, as
-WoW counts them; if A and B come out swapped, change them in Options > Keybindings (press the button to bind it).
-`/dk pad gamepad list` shows the layout and which buttons are set.
+An earlier DruidPad bound the controller's buttons to keys itself. If you ran that `/dk pad gamepad`, type
+`/dk pad gamepad off` once: it removes exactly those bindings (buttons you set yourself stay) and gives ZL and L
+back their default roles.
 
-Only if WoW's controller mode doesn't work: `python3 druidpad/druidpad.py --joycon` turns the buttons into keys
-(from Terminal, so Terminal would need Accessibility). `--list-buttons` shows each button's name; the mapping is
-under `"joycon"` in `layout.json`.
+The Terminal fallback `python3 druidpad/druidpad.py --joycon` (buttons as keys) is only for a controller WoW
+doesn't see; it needs Accessibility for Terminal.
 
 ## The grip for iPhone 16
 
