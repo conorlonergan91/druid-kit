@@ -8,15 +8,17 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
                        ^ pictures of your buttons <-------------------------------- screen
 ```
 
-- **Fight:** keys 2, 3 (MAIN) and 1 down the left edge (6, 7, 8 next to them); 4, 5 and Attack down the right edge
+- **Fight:** your real buttons, big, with the spell's name underneath (★ marks MAIN). Keys 2, 3 (MAIN) and 1 down the left edge (6, 7, 8 next to them); 4, 5 and Attack down the right edge
   (9, -, = next to them); forms, Nature's Grasp, potion, food and Mark of the Wild in the middle. The main bar
   changes with your form in game, so the phone follows Bear, Cat, Prowl and Moonkin by itself: the pictures are
   your real bar, and a tap on key 3 casts whatever 3 is in your current form. Without pictures, each key lists
   its spell per form ("Moonfire, Bear: Maul, Cat: Claw"), and so does the message after a tap. Travel and
   Aquatic Form use your caster bar.
-- **Party:** the Druid Kit party cards (health, LOW / !! / DEAD in words, HoT timers, cooldowns) with your heal keys
-  1, 3, 0 and - next to them. Tap a spell on a card to cast it on that person. Tap P / C / ! / T / R on the portrait
-  for the fixes, or anywhere else on the card to target them.
+- **Party:** one row per person: the top of their Druid Kit party card (portrait, name, health, LOW / !! / DEAD in
+  words, HoT timers) and their spells as big tiles beside it. Tap a spell tile to cast it on that person, tap
+  P / C / ! / T / R on the portrait for the fixes, or anywhere else on the card to target them. A hunter's or
+  warlock's pet gets its own row just under them, almost as big: tap the pet's bar to target it, or its
+  Rejuvenation / Regrowth / Healing Touch tiles to heal it.
 - **Utility:** the Shift row (Mark of the Wild, Thorns, food, hearthstone, herbs, potion, Revive, Moonglade) and forms.
 - **Kit:** Druid Kit's windows and modes (steps, heal/quest mode, autorun, bag check, Go to, guide).
 - **Options:** Healer mode and Bear / quest mode (bars and that mode's gear), save the gear you wear as your healer

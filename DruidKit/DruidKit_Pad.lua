@@ -12,6 +12,7 @@
 -- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
 --   Numpad 1-7 the card's spell buttons, 8 Cure Poison (P), 9 Remove Curse (C), 0 Mark of the Wild (!),
 --   . Thorns (T), + Revive/Rebirth (R), - target that person.
+-- Pet keys: Opt+Shift + Numpad, then Ctrl+Opt+Shift + Numpad 1-7 (target the pet, its three heals).
 -- Options keys (the phone's Options page): Ctrl+Opt (CTRL-ALT) + Numpad 1-0, one Druid Kit command each (OPTIONS).
 -- Taint: keys change only on /dk pad keys, out of combat, never at login, and end with the reload popup.
 -- Proxy buttons copy the card buttons' attributes out of combat; in combat they keep the last copy (the cards
@@ -25,6 +26,9 @@ local UNIT_MODS = { "", "SHIFT-", "CTRL-", "ALT-", "CTRL-SHIFT-" }
 local FIXES = { { "cureP", "Cure Poison" }, { "cureC", "Remove Curse" }, { "motw", "Mark of the Wild" },
                 { "thorns", "Thorns" }, { "res", "Revive / Rebirth" } }
 local TARGET = BTNS + #FIXES + 1   -- 13
+-- Pets (hunter, warlock): the party view's pet bar under its owner's card. Item 1 = target the pet, 2-4 = its heal
+-- buttons. Keys: Opt+Shift + Numpad 1-0 . + -, then Ctrl+Opt+Shift + Numpad 1-7 (pet 1 items 1-4, pet 2 items 1-4, ...).
+local PET_ITEMS = 4
 local COPY = { "type", "action", "spell", "macrotext", "unit" }
 
 -- The phone's Options page: one hidden macro button per Druid Kit command, each with its own key.
@@ -66,14 +70,27 @@ local function plain(v) if v == nil then return nil end if issecretvalue and iss
 local function try(fn, ...) if not fn then return end local ok, a, b, c, d = pcall(fn, ...) if ok then return a, b, c, d end end
 
 local proxies = {}      -- proxies[card][item] = button
+local petProxies = {}   -- petProxies[card][item] = button
 local syncPending = false
 
 local function proxyName(i, k) return "DruidKitPad" .. i .. "_" .. k end
+local function petProxyName(i, k) return "DruidKitPadPet" .. i .. "_" .. k end
+local function petBinding(i, k) return "CLICK " .. petProxyName(i, k) .. ":LeftButton" end
+local function petKey(i, k)
+  local n = (i - 1) * PET_ITEMS + k
+  if n <= #KEYS then return "ALT-SHIFT-" .. KEYS[n] end
+  return "ALT-CTRL-SHIFT-" .. KEYS[n - #KEYS]
+end
+DruidKit_PadPetKey = petKey
 local function clickBinding(i, k) return "CLICK " .. proxyName(i, k) .. ":LeftButton" end
 local function wantKey(i, k) return UNIT_MODS[i] .. KEYS[k] end
 DruidKit_PadKey = wantKey
 
 local function card(i) return _G["DruidKitPartyCard" .. i] end
+local function pet(i) return _G["DruidKitPartyPet" .. i] end
+local function petSource(p, k)   -- k = 2..4: the pet's heal buttons, in the order the party view made them
+  return p and p.heals and p.heals[k - 1]
+end
 local function source(c, k)
   if not c then return nil end
   if k <= BTNS then return c.btns and c.btns[k] end
@@ -90,6 +107,16 @@ local function build()
       b:RegisterForClicks("AnyUp", "AnyDown")   -- same as the card buttons: one cast per press
       b:Hide()
       proxies[i][k] = b
+    end
+  end
+  petProxies = {}
+  for i = 1, CARDS do
+    petProxies[i] = {}
+    for k = 1, PET_ITEMS do
+      local b = CreateFrame("Button", petProxyName(i, k), UIParent, "SecureActionButtonTemplate")
+      b:RegisterForClicks("AnyUp", "AnyDown")
+      b:Hide()
+      petProxies[i][k] = b
     end
   end
   for n, o in ipairs(OPTIONS) do   -- set once at login (out of combat); a macro works in combat too
@@ -125,13 +152,31 @@ local function syncOne(i, k)
   end
 end
 
+local function petUnit(i, p)
+  return p and ((p.GetAttribute and p:GetAttribute("unit")) or p.unit) or (i == 1 and "pet" or ("partypet" .. (i - 1)))
+end
+local function syncPet(i, k)
+  if InCombatLockdown() then syncPending = true; return end
+  local b = petProxies[i] and petProxies[i][k]
+  if not b then return end
+  local p = pet(i)
+  local s = (k > 1) and petSource(p, k) or nil
+  if s and clickable(s) then
+    for _, a in ipairs(COPY) do b:SetAttribute(a, s:GetAttribute(a)) end
+  else
+    for _, a in ipairs(COPY) do b:SetAttribute(a, nil) end
+    b:SetAttribute("type", "target"); b:SetAttribute("unit", petUnit(i, p))
+  end
+end
+
 -- Follow the party view the moment it changes a button (spell, person, shown or hidden): no waiting, no guessing.
 local hooked = {}
-local function follow(f, i, k)
+local function follow(f, i, k, fn)
   if not f or hooked[f] or not hooksecurefunc then return end
   hooked[f] = true
-  pcall(hooksecurefunc, f, "SetAttribute", function() syncOne(i, k) end)
-  pcall(hooksecurefunc, f, "EnableMouse", function() syncOne(i, k) end)
+  fn = fn or syncOne
+  pcall(hooksecurefunc, f, "SetAttribute", function() fn(i, k) end)
+  pcall(hooksecurefunc, f, "EnableMouse", function() fn(i, k) end)
 end
 
 local function sync()
@@ -144,6 +189,12 @@ local function sync()
       for k = 1, TARGET - 1 do follow(source(c, k), i, k) end
     end
     for k = 1, TARGET do syncOne(i, k) end
+    local p = pet(i)
+    if p then
+      follow(p, i, 1, syncPet)
+      for k = 2, PET_ITEMS do follow(petSource(p, k), i, k, syncPet) end
+    end
+    for k = 1, PET_ITEMS do syncPet(i, k) end
   end
 end
 DruidKit_PadSync = sync
@@ -288,6 +339,9 @@ local function bindKeys()
   for i = 1, CARDS do
     for k = 1, TARGET do bindOne(wantKey(i, k), clickBinding(i, k), proxyName(i, k)) end
   end
+  for i = 1, CARDS do
+    for k = 1, PET_ITEMS do bindOne(petKey(i, k), petBinding(i, k), petProxyName(i, k)) end
+  end
   for n = 1, #OPTIONS do bindOne(optKey(n), optBinding(n), optName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
@@ -425,6 +479,22 @@ local function export()
       end
     end
   end
+  for i = 1, CARDS do   -- pets: only while there (they come and go)
+    local p = pet(i)
+    local pr = shown(p) and rect(p)
+    if pr then
+      add({ id = "pet:" .. i, kind = "pet", card = i, unit = petUnit(i, p), r = pr })
+      for k = 1, PET_ITEMS do
+        local f = (k == 1) and p or petSource(p, k)
+        local r = rect(f)
+        if r then
+          local label = (k == 1) and "Target pet" or (f.GetAttribute and f:GetAttribute("spell")) or nil
+          add({ id = ("pet:%d:%d"):format(i, k), kind = "petbtn", card = i, item = k,
+                key = GetBindingKey and GetBindingKey(petBinding(i, k)), label = label, r = r })
+        end
+      end
+    end
+  end
   -- Solo (cards hidden): keep the card places from the last save, with today's keys.
   local anyCard = false
   for _, t in ipairs(items) do if t.kind == "card" then anyCard = true break end end
@@ -476,9 +546,11 @@ function DruidKit_PadCommand(arg)
     local have, opts = 0, 0
     for i = 1, CARDS do for k = 1, TARGET do if GetBindingKey and GetBindingKey(clickBinding(i, k)) then have = have + 1 end end end
     for n = 1, #OPTIONS do if GetBindingKey and GetBindingKey(optBinding(n)) then opts = opts + 1 end end
+    local pets = 0
+    for i = 1, CARDS do for k = 1, PET_ITEMS do if GetBindingKey and GetBindingKey(petBinding(i, k)) then pets = pets + 1 end end end
     local pad = DruidKitDB and DruidKitDB.pad
-    say(("DruidPad: %d of %d party keys and %d of %d option keys set, pad map %s."):format(have, CARDS * TARGET,
-      opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
+    say(("DruidPad: %d of %d party keys, %d of %d pet keys and %d of %d option keys set, pad map %s."):format(have,
+      CARDS * TARGET, pets, CARDS * PET_ITEMS, opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
     say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad gamepad (controller help)")
   end
 end

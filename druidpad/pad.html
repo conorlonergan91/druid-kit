@@ -34,44 +34,42 @@
   #left, #right { flex: 0 0 auto; }
   #center { flex: 1; }
 
-  /* a button: the game's own picture (icon, cooldown sweep, range) + its key in big type */
+  /* a button: the game's own picture (icon, cooldown sweep, range), its spell name underneath, never on top of it */
   .b { position: relative; border: 2px solid var(--bark); border-radius: 10px; background: var(--btn);
-    overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; }
+    overflow: hidden; display: flex; flex-direction: column; text-align: center; }
+  .b .pic { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   .b canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .b .l { position: relative; font-size: 15px; font-weight: 700; padding: 0 4px; line-height: 1.15;
     text-shadow: 0 0 3px #000, 0 0 3px #000; }
-  .b.live .l { display: none; }
-  /* names only: caster spell, then one short line per form, kept clear of MAIN (top) and the key (bottom) */
-  .b.forms .l { font-size: 13px; padding: 16px 3px 20px; max-width: 100%; }
-  .b .l small { display: block; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden;
-    text-overflow: ellipsis; }
-  .b .k { position: absolute; right: 3px; bottom: 3px; font-size: 15px; font-weight: 800; padding: 1px 5px;
-    border-radius: 5px; background: rgba(0,0,0,.72); color: #fff; }
-  .b.main { border: 4px solid var(--gold); }
-  .b.main::before { content: "MAIN"; position: absolute; left: 3px; top: 3px; z-index: 2; font-size: 12px; font-weight: 800;
-    color: var(--gold); background: rgba(0,0,0,.72); border-radius: 4px; padding: 0 4px; }
-  .b.nokey { opacity: .55; } .b.nokey .k { color: var(--alert); }
+  .b.live .l { display: none; }   /* with a picture the name moves under it */
+  .b .cap { flex: none; height: 17px; line-height: 17px; font-size: 12px; font-weight: 700; padding: 0 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #0b130d; color: var(--muted); }
+  .b.main { border: 4px solid var(--gold); } .b.main .cap { color: var(--gold); }
+  .b.nokey { opacity: .55; } .b.nokey .cap { color: var(--alert); }
   .b.down { outline: 4px solid #fff; outline-offset: -4px; }
   .b.fail { border-color: var(--alert); }
   .b.empty { visibility: hidden; }
-  .b.text { background: var(--panel); } .b.text .l { font-size: 17px; padding-bottom: 22px; }
+  .b.text { background: var(--panel); } .b.text .l { font-size: 17px; }
   .b.arm { border: 4px solid var(--alert); } .b.arm .l { color: var(--alert); }   /* + the words "Tap again" */
+  .b.icon { border-radius: 8px; } .b.icon .l { font-size: 12px; }   /* party spell tiles: the picture is enough */
 
-  /* party: the Druid Kit party cards themselves, two columns */
-  #party { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: var(--gap); }
-  .card { position: relative; border-radius: 8px; overflow: hidden; background: #000; }
-  .card canvas { width: 100%; height: 100%; display: block; }
-  .card .who { position: absolute; left: 6px; top: 4px; font-size: 13px; font-weight: 700; color: var(--muted);
-    background: rgba(0,0,0,.72); border-radius: 4px; padding: 0 5px; }
-  .card .nopic, .panel .nopic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    text-align: center; padding: 22px 10px 8px; color: var(--muted); font-size: 15px; }
-  #party.live .nopic, #optcol.live .nopic { display: none; }
+  /* party: one row per person (their card's top part, then their spells as big tiles), their pet just under them */
+  #party { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+  .prow { flex: none; display: flex; gap: var(--gap); min-width: 0; }
+  .ptiles { display: flex; gap: var(--gap); min-width: 0; }
+  .card, .petbar { flex: none; position: relative; border-radius: 8px; overflow: hidden; background: #000; }
+  .card canvas, .petbar canvas { width: 100%; height: 100%; display: block; }
+  .card .who, .petbar .who { position: absolute; left: 6px; top: 4px; font-size: 13px; font-weight: 700;
+    color: var(--muted); background: rgba(0,0,0,.72); border-radius: 4px; padding: 0 5px; }
+  .card .nopic, .petbar .nopic, .panel .nopic { position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; text-align: center; padding: 22px 10px 8px; color: var(--muted); font-size: 14px; }
+  #party.live .nopic, #optcol.live .nopic, #party.live .who { display: none; }   /* live: the card shows the name */
   #optcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
   #optcol .zone { flex: 1; min-height: 0; }
   .panel { position: relative; flex: 0 0 30%; border-radius: 8px; overflow: hidden; background: #000; }
   .panel canvas { width: 100%; height: 100%; display: block; }
-  .card.waiting { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 15px; }
-  .extra { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+  .waiting { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
+    color: var(--muted); font-size: 15px; }
 
   #rotate { display: none; position: fixed; inset: 0; background: var(--bg); font-size: 22px; padding: 30px;
     align-items: center; justify-content: center; text-align: center; }
@@ -97,17 +95,18 @@ function setStatus(kind, text) {
 }
 
 // ---- tiles --------------------------------------------------------------------------------
-function tileEl(t) {
-  const forms = (t && t.forms) || [];
-  if (!t || (!t.live && !t.label && !forms.length)) return el("div", "b empty");   // nothing on that game button
-  const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (/^(kit|opt):/.test(t.id) ? " text" : "") + (forms.length ? " forms" : ""));
+function tileEl(t, extraCls) {
+  if (!t || (!t.live && !t.label)) return el("div", "b empty");   // nothing on that game button
+  const text = /^(kit|opt):/.test(t.id);
+  const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (text ? " text" : "") + (extraCls || ""));
   b.dataset.id = t.id;
-  if (t.live) b.appendChild(el("canvas"));
-  // without a picture: the caster spell, then what this key casts in each form (the picture shows that by itself)
-  const l = el("span", "l", t.label || (forms.length ? "" : "?"));
-  forms.forEach(f => l.appendChild(el("small", "", f.form + ": " + f.name)));
-  b.appendChild(l);
-  b.appendChild(el("span", "k", t.ok ? t.key : "no key"));
+  const pic = el("div", "pic"); b.appendChild(pic);
+  if (t.live) pic.appendChild(el("canvas"));
+  const l = el("span", "l", t.label || "?"); pic.appendChild(l);   // no picture: the name, big
+  if (!text && !extraCls) {   // under the picture: the spell's name (MAIN in words too), or why it can't be pressed
+    const cap = t.ok ? ((t.main ? "\u2605 " : "") + (t.label || "")) : "no key in game";   // star = MAIN (a shape, not a colour)
+    b.appendChild(el("div", "cap", cap || (t.main ? "\u2605 MAIN" : "")));
+  }
   b.addEventListener("pointerdown", e => {
     e.preventDefault();
     if (t.confirm && !b.armed) {   // Reload, save gear: a first tap only asks; nothing is sent
@@ -141,21 +140,38 @@ function render() {
 
   const body = $("#body"); body.innerHTML = "";
   const H = body.clientHeight || 300;
-  if (view.kind === "party") {
-    const grid = el("div"); grid.id = "party";
+  if (view.kind === "party") {   // one row per person: card top + big spell tiles; the pet's row just under them
+    const W = body.clientWidth || 700, list = el("div"); list.id = "party";
+    const rows = view.cards.length + view.cards.filter(c => c.pet).length;
+    const units = view.cards.reduce((n, c) => n + 1 + (c.pet ? 0.85 : 0), 0);
+    const rowH = units ? Math.max(36, Math.min(120, Math.floor((H - (rows - 1) * 6) / units))) : 0;
+    const row = (cls, h, head, btns) => {
+      const r = el("div", "prow " + cls); r.style.height = h + "px";
+      const hw = Math.min(Math.round(h * head.aspect), Math.round(W * 0.48));
+      head.el.style.width = hw + "px"; r.appendChild(head.el);
+      const n = Math.max(btns.length, 1), size = Math.max(24, Math.min(h, Math.floor((W - hw - 6 * n) / n)));
+      const tiles = el("div", "ptiles");
+      for (const t of btns) { const e = tileEl(t, " icon"); e.style.width = e.style.height = size + "px"; tiles.appendChild(e); }
+      r.appendChild(tiles);
+      return r;
+    };
     for (const c of view.cards) {
-      const card = el("div", "card"); card.dataset.card = c.card; card.dataset.aspect = c.aspect;
+      const card = el("div", "card"); card.dataset.card = c.card; card.dataset.aspect = c.aspect; card.dataset.hdr = c.hdr;
       card.appendChild(el("canvas"));
       card.appendChild(el("span", "who", c.unit === "player" ? "Card 1 · you" : "Card " + c.card));
-      card.appendChild(el("div", "nopic", "No picture yet, so no spells to tap: a tap targets this person"));
+      card.appendChild(el("div", "nopic", "No picture yet: a tap here targets this person"));
       card.addEventListener("pointerdown", e => { e.preventDefault(); tapCard(card, e); });
-      grid.appendChild(card);
+      list.appendChild(row("person", rowH, { el: card, aspect: c.aspect }, c.btns));
+      if (c.pet) {
+        const pb = el("div", "petbar"); pb.dataset.pet = c.pet.id;
+        pb.appendChild(el("canvas"));
+        pb.appendChild(el("span", "who", c.card === 1 ? "Your pet" : "Card " + c.card + "'s pet"));
+        pb.addEventListener("pointerdown", e => { e.preventDefault(); press(pb, { id: c.pet.id + ":1" }); });
+        list.appendChild(row("pet", Math.round(rowH * 0.85), { el: pb, aspect: Math.max(c.pet.aspect, 3) }, c.pet.btns));
+      }
     }
-    if (!view.cards.length) grid.appendChild(el("div", "card waiting", "No party cards saved yet: join a party (or /dk party test), then /reload"));
-    const extra = el("div", "extra");
-    for (const row of view.zones.extra || []) for (const t of row) extra.appendChild(tileEl(t));
-    grid.appendChild(extra);
-    body.appendChild(grid);
+    if (!view.cards.length) list.appendChild(el("div", "waiting", "No party cards saved yet: join a party (or /dk party test), then /reload"));
+    body.appendChild(list);
   } else {
     let host = body;
     if (view.panel) {   // Options: Druid Kit's status line, live from the screen, above the buttons
@@ -205,13 +221,19 @@ async function frameLoop(id) {
       if (id !== loopId) return;
       setLive(true);
       document.querySelectorAll(".b[data-id] canvas").forEach(c => {
-        const d = sprite[c.parentNode.dataset.id]; if (!d) return;
+        const d = sprite[c.closest(".b").dataset.id]; if (!d) return;
         const ctx = c.getContext("2d"), f = fit(c.width, c.height, d[2] / d[3]);   // icons stay square
         ctx.fillStyle = "#1b2d20"; ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(bmp, d[0], d[1], d[2], d[3], f.x, f.y, f.w, f.h);
       });
       document.querySelectorAll(".panel[data-panel] canvas").forEach(c => {
         const d = sprite[c.parentNode.dataset.panel]; if (!d) return;
+        const ctx = c.getContext("2d"), f = fit(c.width, c.height, d[2] / d[3]);
+        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(bmp, d[0], d[1], d[2], d[3], f.x, f.y, f.w, f.h);
+      });
+      document.querySelectorAll(".petbar[data-pet] canvas").forEach(c => {
+        const d = sprite[c.parentNode.dataset.pet]; if (!d) return;
         const ctx = c.getContext("2d"), f = fit(c.width, c.height, d[2] / d[3]);
         ctx.fillStyle = "#000"; ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(bmp, d[0], d[1], d[2], d[3], f.x, f.y, f.w, f.h);
@@ -248,14 +270,14 @@ async function press(target, body) {
   } catch (_) { target.classList.add("fail"); setStatus("bad", "Mac not reachable"); }
 }
 
-function tapCard(card, e) {
+function tapCard(card, e) {   // the card's top part: a fix on the portrait (P C ! T R) or the person (target)
   const n = parseInt(card.dataset.card, 10);
-  if (!live) return press(card, { card: n, target: true });   // can't see the spells: never cast blind
+  if (!live) return press(card, { card: n, target: true });   // can't see the fixes: only target, never cast blind
   const c = $("canvas", card), box = c.getBoundingClientRect();
   const f = fit(box.width, box.height, parseFloat(card.dataset.aspect) || 3.3);
   const fx = (e.clientX - box.left - f.x) / f.w, fy = (e.clientY - box.top - f.y) / f.h;
   if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return;
-  press(card, { card: n, fx, fy });
+  press(card, { card: n, fx, fy: fy * (parseFloat(card.dataset.hdr) || 1) });   // back to whole-card fractions
 }
 
 // ---- pages ----------------------------------------------------------------------------------

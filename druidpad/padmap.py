@@ -87,7 +87,7 @@ def find_saved(roots: list[str] | None = None) -> str | None:
 @dataclass
 class Item:
     id: str
-    kind: str  # bar, card, cardbtn, kit, opt, panel
+    kind: str  # bar, card, cardbtn, pet, petbtn, kit, opt, panel
     key: str | None = None
     label: str | None = None
     r: tuple[float, float, float, float] | None = None  # x, y, w, h as screen fractions, top-left origin
@@ -221,11 +221,7 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
     for zone, rows in spec.get("zones", {}).items():
         out["zones"][zone] = [[tile(pm, t, t == main) for t in row] for row in rows]
     if out["kind"] == "party":
-        out["cards"] = [
-            {"card": int(c.id[5:]), "unit": c.unit, "aspect": _aspect(pm, c.r)}
-            for c in pm.cards()
-            if c.r[2] > 0 and c.r[3] > 0
-        ]
+        out["cards"] = [party_row(pm, c) for c in pm.cards() if c.r[2] > 0 and c.r[3] > 0]
     pid = spec.get("panel")  # a Druid Kit panel shown live on this page (Options: the status line)
     panel = pm.items.get(pid) if pid else None
     if panel and panel.r and panel.r[2] > 0 and panel.r[3] > 0:
@@ -238,6 +234,58 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         kit.sort(key=lambda i: order.index(i.id) if i.id in order else 99)
         out["zones"] = {"center": [[tile(pm, i.id) for i in kit[n : n + 3]] for n in range(0, len(kit), 3)]}
     return out
+
+
+SPELL_ITEMS = range(1, 8)  # a card's spell buttons; 8-12 are the fixes on the portrait, 13 = the card itself
+
+
+def card_header(pm: PadMap, card: int) -> tuple[float, float, float, float] | None:
+    """The card without its row of spell buttons: portrait (with the P/C/!/T/R fixes), name, health and mana.
+    The phone shows the spells as big tiles of their own beside it."""
+    c = pm.items.get(f"card:{card}")
+    if not c or not c.r:
+        return None
+    x, y, w, h = c.r
+    tops = [b.r[1] for k in SPELL_ITEMS if (b := pm.items.get(f"card:{card}:{k}")) and b.r and b.r[1] > y]
+    if not tops:
+        return c.r
+    cut = min(tops) - h * 0.02
+    return (x, y, w, max(cut - y, h * 0.4))
+
+
+def _btn(pm: PadMap, it: Item) -> dict:
+    return {"id": it.id, "label": it.label or "", "ok": bool(parse_key(it.key)), "live": bool(it.r)}
+
+
+def pet_src(pm: PadMap, it: Item):
+    """A pet heal's picture: the same spell's button on a card (bigger, same cooldown), else the pet's own button."""
+    if it.label:
+        for c in sorted(pm.cards(), key=lambda c: c.id):
+            for k in SPELL_ITEMS:
+                b = pm.items.get(f"{c.id}:{k}")
+                if b and b.r and b.label == it.label:
+                    return b.r
+    return it.r
+
+
+def party_row(pm: PadMap, c: Item) -> dict:
+    """One person on the phone: their card's top part, their spells as tiles, and their pet's row if there is one."""
+    n = int(c.id[5:])
+    hdr = card_header(pm, n)
+    spells = [b for k in SPELL_ITEMS if (b := pm.items.get(f"card:{n}:{k}")) and b.label]
+    row = {
+        "card": n,
+        "unit": c.unit,
+        "aspect": _aspect(pm, hdr),
+        "hdr": round(hdr[3] / c.r[3], 4),  # header height as a fraction of the card: taps map back to the card
+        "btns": [_btn(pm, b) for b in spells],
+        "pet": None,
+    }
+    p = pm.items.get(f"pet:{n}")
+    if p and p.r and p.r[2] > 0 and p.r[3] > 0:
+        heals = [b for k in (4, 3, 2) if (b := pm.items.get(f"pet:{n}:{k}")) and b.label]  # Rejuv, Regrowth, HT
+        row["pet"] = {"id": p.id, "aspect": _aspect(pm, p.r), "btns": [_btn(pm, b) for b in heals]}
+    return row
 
 
 def _aspect(pm: PadMap, r) -> float:
@@ -267,10 +315,25 @@ def sprite_plan(pm: PadMap, view: dict, tile_px: int = 112, card_w: int = 520) -
         h = int(round(card_w / panel["aspect"]))
         plan.append({"id": panel["id"], "src": pm.items[panel["id"]].r, "dst": (0, y, card_w, h)})
         y += h
-    for c in view.get("cards", []):
+    for c in view.get("cards", []):  # party: each card's top part, then its spell tiles, then its pet
         h = int(round(card_w / c["aspect"]))
-        plan.append({"id": f"card:{c['card']}", "src": pm.items[f"card:{c['card']}"].r, "dst": (0, y, card_w, h)})
+        plan.append({"id": f"card:{c['card']}", "src": card_header(pm, c["card"]), "dst": (0, y, card_w, h)})
         y += h
+        btns = [(b, pm.items[b["id"]].r) for b in c["btns"] if b["live"]]
+        pet = c.get("pet")
+        if pet:
+            ph = int(round(card_w / pet["aspect"]))
+            plan.append({"id": pet["id"], "src": pm.items[pet["id"]].r, "dst": (0, y, card_w, ph)})
+            y += ph
+            btns += [(b, pet_src(pm, pm.items[b["id"]])) for b in pet["btns"] if b["live"]]
+        x = 0
+        for b, src in btns:
+            if x + tile_px > width:
+                x, y = 0, y + tile_px
+            plan.append({"id": b["id"], "src": src, "dst": (x, y, tile_px, tile_px)})
+            x += tile_px
+        if btns:
+            y += tile_px
     return width, max(y, 1), plan
 
 
@@ -290,5 +353,5 @@ def press_target(pm: PadMap, req: dict) -> Item | None:
         if not (0 <= fx <= 1 and 0 <= fy <= 1):
             return None
         return pm.hit(card, fx, fy)
-    it = pm.items.get(str(req.get("id", "")))
-    return it if it and it.kind in ("bar", "kit", "opt") else None
+    it = pm.items.get(str(req.get("id", "")))  # a tile: bar key, kit, option, a card's spell, a pet's button
+    return it if it and it.kind in ("bar", "kit", "opt", "cardbtn", "petbtn") else None

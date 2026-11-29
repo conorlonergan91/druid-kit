@@ -55,19 +55,7 @@
     "party": {
       "title": "Party",
       "kind": "party",
-      "main": "bar:ACTIONBUTTON3",
-      "zones": {
-        "extra": [
-          [
-            "bar:ACTIONBUTTON1",
-            "bar:ACTIONBUTTON3"
-          ],
-          [
-            "bar:ACTIONBUTTON10",
-            "bar:ACTIONBUTTON11"
-          ]
-        ]
-      }
+      "zones": {}
     },
     "utility": {
       "title": "Utility",

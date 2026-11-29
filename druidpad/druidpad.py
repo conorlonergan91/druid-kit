@@ -176,10 +176,13 @@ def make_handler(state, presser, capture, token):
             if not it.key:
                 return self._send(200, json.dumps({"ok": False, "why": f"{it.label or 'that'} has no key in game"}))
             ok = presser.tap(it.key)
-            who = state.pm.items.get(f"card:{it.card}") if it.card else None
+            who = state.pm.items.get(f"card:{it.card}") if it.kind == "cardbtn" and it.card else None
             what = say_pressed(state.pm, it) if it.kind == "bar" else (it.label or "")
             if who:  # the cards as the phone shows them: card 1 is you
                 what = (what + " " if what else "") + ("on you" if who.unit == "player" else f"on card {it.card}")
+            elif it.kind == "petbtn":
+                whose = "your pet" if it.card == 1 else f"card {it.card}'s pet"
+                what = f"Target {whose}" if it.item == 1 else f"{what} on {whose}"
             self._send(200, json.dumps({"ok": ok, "what": what, "why": "" if ok else "WoW is not the front window"}))
 
     return Handler

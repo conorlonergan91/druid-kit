@@ -40,6 +40,11 @@ DruidKitDB = {
         ["label"] = "Cure Poison", ["r"] = { 0.01, 0.31, 0.02, 0.03 } },
       { ["id"] = "card:2:13", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 13, ["key"] = "SHIFT-NUMPADMINUS",
         ["label"] = "Target", ["r"] = { 0.0, 0.2, 0.3, 0.15 } },
+      { ["id"] = "pet:2", ["kind"] = "pet", ["card"] = 2, ["unit"] = "partypet1", ["r"] = { 0.08, 0.351, 0.22, 0.015 } },
+      { ["id"] = "pet:2:1", ["kind"] = "petbtn", ["card"] = 2, ["item"] = 1, ["key"] = "ALT-SHIFT-NUMPAD5",
+        ["label"] = "Target pet", ["r"] = { 0.08, 0.351, 0.22, 0.015 } },
+      { ["id"] = "pet:2:4", ["kind"] = "petbtn", ["card"] = 2, ["item"] = 4, ["key"] = "ALT-SHIFT-NUMPAD8",
+        ["label"] = "Rejuvenation", ["r"] = { 0.29, 0.352, 0.01, 0.013 } },
       { ["id"] = "kit:DRUIDKIT_STEPS", ["kind"] = "kit", ["key"] = "ALT-N", ["label"] = "Steps + arrow" },
       { ["id"] = "panel:status", ["kind"] = "panel", ["label"] = "Druid Kit status", ["r"] = { 0.7, 0.3, 0.27, 0.1 } },
       { ["id"] = "opt:heal", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD1", ["label"] = "Healer mode" },
@@ -53,7 +58,7 @@ DruidKitDB = {
 with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
     tmp.write(SAVE)
 pm = PadMap.load(tmp.name)
-check(len(pm.items) == 11 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
+check(len(pm.items) == 14 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
 
 # taps on a card: fractions of the card picture
 hit = pm.hit(2, (0.105 - 0.0) / 0.3, (0.31 - 0.2) / 0.15)
@@ -64,7 +69,9 @@ hit = pm.hit(2, 0.8, 0.5)
 check(hit and hit.label == "Target", "tap anywhere else on the card = target that person", hit and hit.label)
 check(pm.hit(5, 0.5, 0.5) is None, "no card, nothing pressed")
 check(press_target(pm, {"card": 2, "fx": 1.5, "fy": 0.2}) is None, "taps outside the card are ignored")
-check(press_target(pm, {"id": "card:2:1"}) is None, "card buttons can't be pressed by id (only by place)")
+check(press_target(pm, {"id": "card:2:1"}).key == "SHIFT-NUMPAD1", "a card's spell tile is pressed by id")
+check(press_target(pm, {"id": "pet:2:1"}).key == "ALT-SHIFT-NUMPAD5", "a pet's tile is pressed by id")
+check(press_target(pm, {"id": "card:2"}) is None, "the card picture itself only by place (fixes, target)")
 check(press_target(pm, {"id": "bar:ACTIONBUTTON3"}).key == "3", "bar tile by id")
 t = press_target(pm, {"card": 2, "target": True, "fx": 0.35, "fy": 0.73})
 check(t and t.item == 13, "no picture on the phone: a card tap only targets, never a spell", t)
@@ -81,7 +88,10 @@ util = page_view(pm, layout, "utility")
 cure = [t for z in util["zones"].values() for r in z for t in r if t["id"] == "bar:MULTIACTIONBAR1BUTTON2"][0]
 check(cure["live"] and not cure["ok"] and cure["key"] == "", "a button with no key says so", cure)
 party = page_view(pm, layout, "party")
-check(party["cards"] == [{"card": 2, "unit": "party1", "aspect": 3.2}], "party page lists the cards", party["cards"])
+row = party["cards"][0]
+check(row["card"] == 2 and row["hdr"] < 0.7 and [b["label"] for b in row["btns"]] == ["Rejuvenation"], "party row", row)
+check(row["pet"]["id"] == "pet:2" and [b["label"] for b in row["pet"]["btns"]] == ["Rejuvenation"], "pet row", row)
+check(party["zones"] == {}, "Party page: no extra tiles, the spells are on each person's row")
 kit = page_view(pm, layout, "kit")
 check(kit["zones"]["center"][0][0]["key"] == "Opt+N", "kit page: Druid Kit's own keys", kit["zones"])
 opts = page_view(pm, layout, "options")
@@ -98,8 +108,11 @@ check(
     nov["panel"]["aspect"] == 0 and sprite_plan(gone, nov)[2] == [], "status line hidden: the phone says how to show it"
 )
 w, h, plan = sprite_plan(pm, party)
-card = [p for p in plan if p["id"] == "card:2"][0]
-check(card["dst"][2] == 520 and card["dst"][3] == 162 and h >= card["dst"][1] + 162, "card keeps its shape", card)
+by = {p["id"]: p for p in plan}
+check(by["card:2"]["src"][3] < 0.15 * 0.7, "the card picture stops above its spell row", by["card:2"])
+check(by["card:2:1"]["dst"][2:] == (112, 112), "spells are big square tiles", by["card:2:1"])
+check(by["pet:2:4"]["src"] == by["card:2:1"]["src"], "pet's Rejuvenation uses the card's big Rejuvenation picture")
+check(h >= max(p["dst"][1] + p["dst"][3] for p in plan), "everything fits in the frame")
 
 # round trip: tap a card on the phone -> the key on the Mac
 sender = DrySender()
@@ -124,6 +137,10 @@ check(
     r.get("ok") and sender.log == ["down SHIFT-NUMPAD1", "up SHIFT-NUMPAD1"], "one tap = one keypress", (r, sender.log)
 )
 check(r.get("what") == "Rejuvenation on card 2", "the phone is told what was cast, on which card", r)
+r = post("/press?t=tok", {"id": "pet:2:4"})
+check(r.get("what") == "Rejuvenation on card 2's pet", "pet heal: says whose pet", r)
+r = post("/press?t=tok", {"id": "pet:2:1"})
+check(r.get("what") == "Target card 2's pet", "pet tap: targets it", r)
 check(state.phone_connected(), "the Mac knows the phone is there")
 check(post("/press?t=bad", {"id": "bar:ACTIONBUTTON3"}).get("status") == 403, "wrong link can't press keys")
 r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})

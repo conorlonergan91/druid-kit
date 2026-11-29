@@ -467,6 +467,13 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   the fight (Druid Kit's own queue).
 - No picture of the party cards (no Screen Recording yet): each card says so, and a tap on it only targets that
   person. The phone never casts a spell it can't show you.
+- Phone tiles: the picture fills the tile and the spell's name sits under it (★ = MAIN, a shape as well as the gold
+  border); without pictures the name is shown big instead. The name is the caster spell: in Bear or Cat the
+  picture shows the form's spell, the name stays.
+- Party page: one row per person (their card's top part, then their spell buttons as big tiles, tapped by name, not
+  by place), sized to fill the screen; a pet's row sits under its owner at 85% height, with target and three heal
+  tiles (pictures borrowed from the same spell on a card). Pet keys: Opt+Shift + Numpad 1-0 . + -, then
+  Ctrl+Opt+Shift + Numpad 1-7 (/dk pad keys, free keys only).
 - `/dk pad` (and the other `/dk` commands) work as before: the pad command is added without changing Druid Kit's.
 - On the phone, a button with no key says "no key"; a button not on screen shows its spell name instead of a picture;
   the status box says in words what was cast ("Rejuvenation on card 2"; card 1 is you), or why nothing was
