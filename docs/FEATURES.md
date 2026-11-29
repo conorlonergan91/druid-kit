@@ -430,12 +430,15 @@ range and "not enough mana" look exactly as in game), and pressing one presses t
 Pages: **Fight** (bar keys 1-3 and 6-8 down the left edge, 4/5/9/-/=/Attack down the right, forms and extras in the
 middle; key 3 marked MAIN), **Party** (the party view's cards; tap a spell button on a card to cast it on that
 person, the portrait's P/C/!/T/R for the fixes, anywhere else on the card to target them), **Utility** (the Shift
-row) and **Kit** (Druid Kit's own keys). Layout: `druidpad/layout.json`.
+row), **Kit** (Druid Kit's own keys) and **Options** (healer / bear mode, save healer / bear gear, party view on / off
+/ preview, auto-Greed on / off, reload). Layout: `druidpad/layout.json`.
 
 Party keys (`/dk pad keys`): one hidden secure button per card button copies that button's spell slot and person
 out of combat, and gets a key: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on Numpad 1-7 (the card's
 spell buttons), Numpad 8 Cure Poison, 9 Remove Curse, 0 Mark of the Wild, `.` Thorns, `+` Revive/Rebirth, `-` target.
-A MacBook has no numpad, so these keys are free; the phone sends them.
+A MacBook has no numpad, so these keys are free; the phone sends them. Options keys: Ctrl+Opt + Numpad 1-0, one
+hidden macro button per Druid Kit command (`/dk heal`, `/dk bear`, `/dk healset`, `/dk bearset`, `/dk party
+on|off|test`, `/dk autoroll on|off`, `/reload`).
 
 **Expected behaviour**
 
@@ -451,6 +454,9 @@ A MacBook has no numpad, so these keys are free; the phone sends them.
   a click, such as a hidden ! or T, or P, C or R out of combat, or an empty spell button, targets that person,
   just as a click there does in game.
 - Two taps at once are sent one after the other, so their Shift/Ctrl/Alt never mix.
+- Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
+  "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
+  the fight (Druid Kit's own queue).
 - No picture of the party cards (no Screen Recording yet): each card says so, and a tap on it only targets that
   person. The phone never casts a spell it can't show you.
 - `/dk pad` (and the other `/dk` commands) work as before: the pad command is added without changing Druid Kit's.

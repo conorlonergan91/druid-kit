@@ -10,6 +10,7 @@
 -- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
 --   Numpad 1-7 the card's spell buttons, 8 Cure Poison (P), 9 Remove Curse (C), 0 Mark of the Wild (!),
 --   . Thorns (T), + Revive/Rebirth (R), - target that person.
+-- Options keys (the phone's Options page): Ctrl+Opt (CTRL-ALT) + Numpad 1-0, one Druid Kit command each (OPTIONS).
 -- Taint: keys change only on /dk pad keys, out of combat, never at login, and end with the reload popup.
 -- Proxy buttons copy the card buttons' attributes out of combat; in combat they keep the last copy (the cards
 -- can't change in combat either). A spot the game wouldn't click (hidden fix, empty spell button) targets instead.
@@ -23,6 +24,26 @@ local FIXES = { { "cureP", "Cure Poison" }, { "cureC", "Remove Curse" }, { "motw
                 { "thorns", "Thorns" }, { "res", "Revive / Rebirth" } }
 local TARGET = BTNS + #FIXES + 1   -- 13
 local COPY = { "type", "action", "spell", "macrotext", "unit" }
+
+-- The phone's Options page: one hidden macro button per Druid Kit command, each with its own key.
+-- confirm = the phone asks for a second tap first (it undoes something or reloads).
+local OPT_MOD = "ALT-CTRL-"
+local OPTIONS = {
+  { "heal", "Healer mode", "/dk heal" },
+  { "bear", "Bear / quest mode", "/dk bear" },
+  { "healset", "Save worn gear as healer set", "/dk healset", true },
+  { "bearset", "Save worn gear as bear set", "/dk bearset", true },
+  { "partyon", "Party view on", "/dk party on" },
+  { "partyoff", "Party view off", "/dk party off" },
+  { "partytest", "Party preview on/off", "/dk party test" },
+  { "rollon", "Auto-Greed on", "/dk autoroll on" },
+  { "rolloff", "Auto-Greed off", "/dk autoroll off" },
+  { "reload", "Reload the UI", "/reload", true },
+}
+local function optName(n) return "DruidKitPadOpt_" .. OPTIONS[n][1] end
+local function optBinding(n) return "CLICK " .. optName(n) .. ":LeftButton" end
+local function optKey(n) return OPT_MOD .. KEYS[n] end
+DruidKit_PadOptions = OPTIONS
 
 -- Blizzard bars the phone mirrors: button name prefix, binding prefix, count, kind
 local BARS = {
@@ -68,6 +89,12 @@ local function build()
       b:Hide()
       proxies[i][k] = b
     end
+  end
+  for n, o in ipairs(OPTIONS) do   -- set once at login (out of combat); a macro works in combat too
+    local b = CreateFrame("Button", optName(n), UIParent, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetAttribute("type", "macro"); b:SetAttribute("macrotext", o[3])
+    b:Hide()
   end
 end
 
@@ -132,22 +159,23 @@ local function bindKeys()
   if InCombatLockdown() then say("can't change keys in combat. Try again after the fight.") return end
   if not SetBindingClick then say("this client can't bind buttons to keys.") return end
   local bound, kept, taken = 0, 0, {}
-  for i = 1, CARDS do
-    for k = 1, TARGET do
-      local want, action = wantKey(i, k), clickBinding(i, k)
-      local have = GetBindingKey and GetBindingKey(action)
-      if have then
-        kept = kept + 1                         -- you (or an earlier /dk pad keys) chose one: leave it
+  local function bindOne(want, action, button)
+    local have = GetBindingKey and GetBindingKey(action)
+    if have then
+      kept = kept + 1                           -- you (or an earlier /dk pad keys) chose one: leave it
+    else
+      local current = GetBindingAction and GetBindingAction(want) or ""
+      if current == nil or current == "" or current == action then
+        if SetBindingClick(want, button, "LeftButton") ~= false then bound = bound + 1 end
       else
-        local current = GetBindingAction and GetBindingAction(want) or ""
-        if current == nil or current == "" or current == action then
-          if SetBindingClick(want, proxyName(i, k), "LeftButton") ~= false then bound = bound + 1 end
-        else
-          table.insert(taken, want .. " (" .. tostring(current) .. ")")
-        end
+        table.insert(taken, want .. " (" .. tostring(current) .. ")")
       end
     end
   end
+  for i = 1, CARDS do
+    for k = 1, TARGET do bindOne(wantKey(i, k), clickBinding(i, k), proxyName(i, k)) end
+  end
+  for n = 1, #OPTIONS do bindOne(optKey(n), optBinding(n), optName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
   if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
@@ -246,6 +274,10 @@ local function export()
       end
     end
   end
+  for n, o in ipairs(OPTIONS) do
+    local key = GetBindingKey and GetBindingKey(optBinding(n))
+    add({ id = "opt:" .. o[1], kind = "opt", key = key, label = o[2], confirm = o[4] or nil })
+  end
   for _, b in ipairs(KIT) do
     local key = GetBindingKey and GetBindingKey(b)
     if key then add({ id = "kit:" .. b, kind = "kit", key = key, label = KIT_LABEL[b] or b }) end
@@ -273,11 +305,12 @@ function DruidKit_PadCommand(arg)
     local n = export()
     say(("pad map: %d buttons noted. Type /reload to write it for the phone."):format(n))
   else
-    local have = 0
+    local have, opts = 0, 0
     for i = 1, CARDS do for k = 1, TARGET do if GetBindingKey and GetBindingKey(clickBinding(i, k)) then have = have + 1 end end end
+    for n = 1, #OPTIONS do if GetBindingKey and GetBindingKey(optBinding(n)) then opts = opts + 1 end end
     local pad = DruidKitDB and DruidKitDB.pad
-    say(("DruidPad: %d of %d party keys set, pad map %s."):format(have, CARDS * TARGET,
-      pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
+    say(("DruidPad: %d of %d party keys and %d of %d option keys set, pad map %s."):format(have, CARDS * TARGET,
+      opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
     say("/dk pad keys (bind the party keys) · /dk pad save (note button places, then /reload)")
   end
 end

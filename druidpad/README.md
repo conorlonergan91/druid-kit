@@ -19,13 +19,17 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
   for the fixes, or anywhere else on the card to target them.
 - **Utility:** the Shift row (Mark of the Wild, Thorns, food, hearthstone, herbs, potion, Revive, Moonglade) and forms.
 - **Kit:** Druid Kit's windows and modes (steps, heal/quest mode, autorun, bag check, Go to, guide).
+- **Options:** Healer mode and Bear / quest mode (bars and that mode's gear), save the gear you wear as your healer
+  or bear set, party view on / off / preview, auto-Greed on / off, and Reload. Reload and the two "save gear"
+  buttons ask first: the button says "Tap again", and only the second tap within 3 seconds sends the key. Mode
+  changes in combat happen when the fight ends (Druid Kit queues them).
 
 The top-right box says in words what happened: "Rejuvenation on card 2" (card 1 is you), "WoW not in front", "Mac not reachable".
 
 ## 1. In game (once)
 
 1. Quit WoW completely (Cmd+Q) and start it again, because DruidPad adds a new addon file.
-2. Type `/dk pad keys`. This gives every party card button a key on the numpad. A MacBook has no numpad, so these
+2. Type `/dk pad keys`. This gives every party card button, and every Options button, a key on the numpad. A MacBook has no numpad, so these
    keys are free. The phone sends them for you.
 3. Join a party, or type `/dk party test` to preview the cards, then `/reload`. This saves where every button is
    on your screen.

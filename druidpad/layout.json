@@ -110,6 +110,30 @@
       "title": "Kit",
       "kind": "kit",
       "zones": {}
+    },
+    "options": {
+      "title": "Options",
+      "kind": "options",
+      "zones": {
+        "center": [
+          [
+            "opt:heal",
+            "opt:bear",
+            "opt:healset",
+            "opt:bearset"
+          ],
+          [
+            "opt:partyon",
+            "opt:partyoff",
+            "opt:partytest"
+          ],
+          [
+            "opt:rollon",
+            "opt:rolloff",
+            "opt:reload"
+          ]
+        ]
+      }
     }
   },
   "kit_order": [

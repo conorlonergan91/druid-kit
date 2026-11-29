@@ -41,6 +41,9 @@ DruidKitDB = {
       { ["id"] = "card:2:13", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 13, ["key"] = "SHIFT-NUMPADMINUS",
         ["label"] = "Target", ["r"] = { 0.0, 0.2, 0.3, 0.15 } },
       { ["id"] = "kit:DRUIDKIT_STEPS", ["kind"] = "kit", ["key"] = "ALT-N", ["label"] = "Steps + arrow" },
+      { ["id"] = "opt:heal", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD1", ["label"] = "Healer mode" },
+      { ["id"] = "opt:reload", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD0", ["label"] = "Reload the UI",
+        ["confirm"] = true },
     },
     ["labels"] = { [2] = "Wrath", [3] = "Moonfire" },
   },
@@ -49,7 +52,7 @@ DruidKitDB = {
 with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
     tmp.write(SAVE)
 pm = PadMap.load(tmp.name)
-check(len(pm.items) == 8 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
+check(len(pm.items) == 10 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
 
 # taps on a card: fractions of the card picture
 hit = pm.hit(2, (0.105 - 0.0) / 0.3, (0.31 - 0.2) / 0.15)
@@ -80,6 +83,13 @@ party = page_view(pm, layout, "party")
 check(party["cards"] == [{"card": 2, "unit": "party1", "aspect": 3.2}], "party page lists the cards", party["cards"])
 kit = page_view(pm, layout, "kit")
 check(kit["zones"]["center"][0][0]["key"] == "Opt+N", "kit page: Druid Kit's own keys", kit["zones"])
+opts = page_view(pm, layout, "options")
+row = opts["zones"]["center"][0]
+check(row[0]["label"] == "Healer mode" and row[0]["key"] == "Ctrl+Opt+Num1" and not row[0]["confirm"], "Options", row)
+rl = [t for r in opts["zones"]["center"] for t in r if t["id"] == "opt:reload"][0]
+check(rl["confirm"] and rl["ok"], "Reload asks for a second tap on the phone", rl)
+check(press_target(pm, {"id": "opt:heal"}).key == "ALT-CTRL-NUMPAD1", "an option is pressed by id")
+check(sprite_plan(pm, opts)[2] == [], "Options page: words only, no pictures to cut")
 w, h, plan = sprite_plan(pm, party)
 card = [p for p in plan if p["id"] == "card:2"][0]
 check(card["dst"][2] == 520 and card["dst"][3] == 162 and h >= card["dst"][1] + 162, "card keeps its shape", card)
@@ -112,7 +122,9 @@ check(post("/press?t=bad", {"id": "bar:ACTIONBUTTON3"}).get("status") == 403, "w
 r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
 v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
-check([p["id"] for p in v["pages"]] == ["fight", "party", "utility", "kit"], "pages for the tabs", v["pages"])
+check(
+    [p["id"] for p in v["pages"]] == ["fight", "party", "utility", "kit", "options"], "pages for the tabs", v["pages"]
+)
 fr = urllib.request.urlopen(base + "/frame.jpg?t=tok&page=fight")
 check(fr.status == 204 and fr.headers.get("X-Why"), "no picture: says why, the phone shows names and keys")
 

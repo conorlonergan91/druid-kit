@@ -61,7 +61,8 @@ def key_text(name: str | None) -> str:
     mods, key = p
     key = NICE.get(key, key.replace("NUMPADDECIMAL", "Num.").replace("NUMPADPLUS", "Num+"))
     key = key.replace("NUMPADMINUS", "Num-").replace("NUMPAD", "Num")
-    return "+".join([NICE[m] for m in mods] + [key])
+    mac_order = ("CTRL", "ALT", "SHIFT", "META")  # as Mac menus write them: Control, Option, Shift, Command
+    return "+".join([NICE[m] for m in sorted(mods, key=mac_order.index)] + [key])
 
 
 # ---------------------------------------------------------------------------
@@ -86,13 +87,14 @@ def find_saved(roots: list[str] | None = None) -> str | None:
 @dataclass
 class Item:
     id: str
-    kind: str  # bar, card, cardbtn, kit
+    kind: str  # bar, card, cardbtn, kit, opt
     key: str | None = None
     label: str | None = None
     r: tuple[float, float, float, float] | None = None  # x, y, w, h as screen fractions, top-left origin
     card: int | None = None
     item: int | None = None
     unit: str | None = None
+    confirm: bool = False  # Options: the phone asks for a second tap first
 
 
 @dataclass
@@ -119,6 +121,7 @@ class PadMap:
                 card=t.get("card"),
                 item=t.get("item"),
                 unit=t.get("unit"),
+                confirm=t.get("confirm") is True,
             )
         for k, v in (pad.get("labels") or {}).items():
             if isinstance(k, int) and isinstance(v, str):
@@ -206,6 +209,7 @@ def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
         "live": bool(it and it.r),
         "ok": bool(it and parse_key(it.key)),
         "main": main,
+        "confirm": bool(it and it.confirm),
     }
 
 
@@ -276,4 +280,4 @@ def press_target(pm: PadMap, req: dict) -> Item | None:
             return None
         return pm.hit(card, fx, fy)
     it = pm.items.get(str(req.get("id", "")))
-    return it if it and it.kind in ("bar", "kit") else None
+    return it if it and it.kind in ("bar", "kit", "opt") else None

@@ -113,7 +113,10 @@ check(L.eval("#SETS") == 0 and "combat" in " ".join(L.globals().printed.values()
 L.execute("printed={}; SlashCmdList.DRUIDKIT('pad keys')")
 out = " ".join(L.globals().printed.values())
 print(out)
-check(L.eval("#SETS") == 64, "64 of 65 keys bound (one is taken)", L.eval("#SETS"))
+check(L.eval("#SETS") == 74, "64 of 65 party keys (one is taken) + 10 option keys bound", L.eval("#SETS"))
+check(L.eval("BIND['CLICK DruidKitPadOpt_reload:LeftButton']") == "ALT-CTRL-NUMPAD0", "Reload on Ctrl+Opt+Numpad 0")
+check(L.eval("DruidKitPadOpt_heal.attrs.macrotext") == "/dk heal", "Options: Healer mode runs /dk heal")
+check(L.eval("DruidKitPadOpt_reload.attrs.type") == "macro", "Options are macro buttons (they work in combat)")
 check("NUMPAD1 (CAMERAZOOMIN)" in out, "a key used by something else is left alone and named", out)
 check(L.eval("BIND['CLICK DruidKitPad3_2:LeftButton']") == "CTRL-NUMPAD2", "person 3, button 2 = Ctrl+Numpad 2")
 check(L.eval("SAVED") == 1 and L.eval("RELOADS") == 1, "keys saved once, then the reload popup")
@@ -133,6 +136,7 @@ n=DruidKit_PadExport()
 pad=DruidKitDB.pad
 byid={} for _,t in ipairs(pad.items) do byid[t.id]=t end
 ab=byid["bar:ACTIONBUTTON3"]; st=byid["bar:SHAPESHIFTBUTTON2"]; cb=byid["card:2:1"]; kit=byid["kit:DRUIDKIT_STEPS"]
+opt={byid["opt:reload"].key, byid["opt:reload"].label, tostring(byid["opt:reload"].confirm), tostring(byid["opt:heal"].confirm)}
 res={ab.key, ab.label, ab.r[1], ab.r[2], ab.r[3], ab.r[4], st.key, st.label, byid["card:2"].unit, cb.key, cb.label, kit.key, pad.aspect, pad.labels[4], pad.labels[99], pad.labels[75]}
 """)
 r = list(L.globals().res.values())
@@ -142,6 +146,8 @@ check(r[2:6] == [0.1, 0.96, 0.02, 0.04], "rect as screen fractions from the top-
 check(r[6:8] == ["G", "Cat Form"], "form without a bar key uses its spell key", r[6:8])
 check(r[8] == "party1" and r[9] == "SHIFT-NUMPAD1" and r[10] == "Rejuvenation", "card button: person, key, spell", r)
 check(r[11] == "ALT-N" and r[12] == 2 and r[13] == "Rejuvenation", "kit keys, screen shape, every form's bar names", r)
+o = list(L.globals().opt.values())
+check(o == ["ALT-CTRL-NUMPAD0", "Reload the UI", "true", "nil"], "Options saved with key, words, confirm", o)
 check(r[14:16] == ["Maul", "Rake"], "Bear (97-108) and Cat (73-84) bars saved too, so the phone follows forms", r)
 
 L.execute(r"""
