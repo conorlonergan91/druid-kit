@@ -421,8 +421,8 @@ Touch, Alt Cure Poison.
 
 ## DruidPad (iPhone action pad)
 
-**Open:** `/dk pad keys` once (out of combat), reload, then run `python3 druidpad/druidpad.py` on the Mac and open the
-link it prints on the iPhone. Setup: `druidpad/README.md`. The addon part is `DruidKit_Pad.lua` (a new file: full
+**Open:** `/dk pad keys` once (out of combat), reload, then open **DruidPad** on the Mac (built once with
+`sh druidpad/app/install.sh`; a menu bar app) and open its phone link on the iPhone. Setup: `druidpad/README.md`. The addon part is `DruidKit_Pad.lua` (a new file: full
 quit, not /reload, the first time).
 
 **What it does:** the phone shows your own buttons, cut live out of the Mac's screen (so icons, cooldown sweeps,
@@ -451,6 +451,13 @@ A MacBook has no numpad, so these keys are free; the phone sends them.
 - On the phone, a button with no key says "no key"; a button not on screen shows its spell name instead of a picture;
   the status box says in words what was cast ("Rejuvenation on party member 2"), or why nothing was
   ("WoW not in front", "Mac not reachable").
+- Forms: the main bar keys follow Bear, Cat, Prowl and Moonkin by themselves (the pictures are the real bar; a tap
+  sends the same key, the game casts that form's spell). Without pictures each key lists its spell per form, and
+  so does the message after a tap ("Moonfire / Bear Maul"), whatever form you were in at /reload.
+- DruidPad.app: Accessibility and Screen Recording go to DruidPad, never to Terminal. Its menu bar item reads
+  "DruidPad", or "DruidPad !" when something needs you, and its menu says in words whether keys and pictures are
+  allowed, whether the pad map is there and whether WoW is in front. The phone link page and token are readable by
+  you only.
 
 ## Helpers: HUD, rest prompt, catch-up, professions
 

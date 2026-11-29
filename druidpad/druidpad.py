@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from macos import DrySender, NoCapture, Presser  # noqa: E402
-from padmap import PadMap, find_saved, load_layout, page_view, press_target, sprite_plan  # noqa: E402
+from padmap import PadMap, find_saved, load_layout, page_view, press_target, say_pressed, sprite_plan  # noqa: E402
 
 MAX_FPS = 12
 
@@ -156,7 +156,7 @@ def make_handler(state, presser, capture, token):
                 return self._send(200, json.dumps({"ok": False, "why": f"{it.label or 'that'} has no key in game"}))
             ok = presser.tap(it.key)
             who = state.pm.items.get(f"card:{it.card}") if it.card else None
-            what = it.label or ""
+            what = say_pressed(state.pm, it) if it.kind == "bar" else (it.label or "")
             if who and who.unit:
                 what += " on you" if who.unit == "player" else " on party member " + who.unit.replace("party", "")
             self._send(200, json.dumps({"ok": ok, "what": what, "why": "" if ok else "WoW is not the front window"}))
@@ -236,6 +236,103 @@ def run_joycon(layout, presser, list_buttons):
         clock.tick(250)
 
 
+def read_token(token_file):
+    """The phone link's password: made once, kept in a file only you can read."""
+    if os.path.exists(token_file):
+        with contextlib.suppress(OSError):
+            os.chmod(token_file, 0o600)
+        with open(token_file) as f:
+            token = f.read().strip()
+        if token:
+            return token
+    token = secrets.token_urlsafe(12)
+    fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(token)
+    return token
+
+
+def qr_svg(url):
+    """The link as an SVG QR code, or "" without the qrcode package."""
+    try:
+        import qrcode
+        import qrcode.image.svg
+    except ImportError:
+        return ""
+    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=14, border=2)
+    svg = img.to_string()
+    return svg.decode("utf-8") if isinstance(svg, bytes) else svg
+
+
+def write_link_page(path, url):
+    """A page on the Mac with the phone link and its QR code. Only you can read it: the link is the password."""
+    import html
+
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    svg = qr_svg(url)
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DruidPad phone link</title>
+<style>body{{font:20px -apple-system,Helvetica,sans-serif;max-width:40em;margin:2em auto;padding:0 1em;
+background:#16120c;color:#f3ead7}} h1{{font-size:30px}} .qr{{background:#fff;display:inline-block;padding:12px}}
+.qr svg{{width:320px;height:320px}} code{{font-size:22px;user-select:all;word-break:break-all;background:#2a2318;
+padding:4px 8px}} li{{margin:.4em 0}}</style></head><body>
+<h1>DruidPad is on</h1>
+{f'<div class="qr">{svg}</div>' if svg else ""}
+<p>Phone link:<br><code>{html.escape(url)}</code></p>
+<ol><li>Put the iPhone on the same Wi-Fi as this Mac.</li>
+<li>{"Point the iPhone camera at the code and tap the link" if svg else "Type the link into Safari on the iPhone"}.</li>
+<li>In Safari: Share, then Add to Home Screen. Open it from there and turn the phone sideways.</li></ol>
+<p>Keep this link to yourself: the part after <b>t=</b> is the password that lets a phone press your WoW keys.</p>
+</body></html>
+"""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(page)
+    with contextlib.suppress(OSError):
+        os.chmod(path, 0o600)
+
+
+def start(saved=None, layout_path=None, port=8765, dry_run=False, any_app=False, link_file=None, token_file=None):
+    """Set DruidPad up without serving yet. Returns (server, url, state, presser, capture, layout).
+
+    Used by main() (Terminal) and by app/menubar.py (DruidPad.app)."""
+    layout = load_layout(layout_path)
+    names = layout.get("wow_app_names", ["World of Warcraft"])
+    if dry_run:
+        sender, capture = DrySender(), NoCapture()
+    else:
+        try:
+            from macos import MacCapture, MacSender
+
+            sender, capture = MacSender(), MacCapture(names)
+        except ImportError as e:
+            raise SystemExit(
+                "Missing packages. Run druidpad/app/install.sh, or:\n  python3 -m pip install "
+                "pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ScreenCaptureKit"
+            ) from e
+    presser = Presser(sender, names, any_app)
+    state = State(saved, layout)
+    token = read_token(token_file or os.path.join(HERE, ".druidpad_token"))
+    srv = ThreadingHTTPServer(("0.0.0.0", port), make_handler(state, presser, capture, token))
+    url = f"http://{lan_ip()}:{srv.server_address[1]}/?t={token}"
+    if link_file:
+        write_link_page(link_file, url)
+    return srv, url, state, presser, capture, layout
+
+
+def watch_save(state, every=2.0):
+    """Reload the pad map whenever the game writes the save (/reload, logout)."""
+
+    def loop():
+        while True:
+            time.sleep(every)
+            state.refresh()
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser(description="DruidPad: your WoW buttons on your iPhone")
     ap.add_argument("--port", type=int, default=8765)
@@ -245,38 +342,14 @@ def main():
     ap.add_argument("--list-buttons", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--any-app", action="store_true", help="send keys even when WoW is not in front")
+    ap.add_argument("--link-file", help="also write the phone link and its QR code to this HTML page")
     args = ap.parse_args()
 
-    layout = load_layout(args.layout)
-    names = layout.get("wow_app_names", ["World of Warcraft"])
-    if args.dry_run:
-        sender, capture = DrySender(), NoCapture()
-    else:
-        try:
-            from macos import MacCapture, MacSender
-
-            sender, capture = MacSender(), MacCapture(names)
-        except ImportError:
-            sys.exit(
-                "Missing packages. Run:\n  python3 -m pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa "
-                "pyobjc-framework-ScreenCaptureKit"
-            )
-    presser = Presser(sender, names, args.any_app)
-    state = State(args.saved, layout)
+    srv, url, state, presser, _capture, layout = start(
+        args.saved, args.layout, args.port, args.dry_run, args.any_app, args.link_file
+    )
     if state.status():
         print(state.status(), flush=True)
-
-    token_file = os.path.join(HERE, ".druidpad_token")
-    if os.path.exists(token_file):
-        with open(token_file) as f:
-            token = f.read().strip()
-    else:
-        token = secrets.token_urlsafe(12)
-        with open(token_file, "w") as f:
-            f.write(token)
-
-    srv = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(state, presser, capture, token))
-    url = f"http://{lan_ip()}:{args.port}/?t={token}"
     print(f"DruidPad ready. On your iPhone open:\n\n    {url}\n", flush=True)
     try:
         import qrcode  # optional: python3 -m pip install qrcode
@@ -287,12 +360,7 @@ def main():
     except ImportError:
         pass
 
-    def watch():
-        while True:
-            time.sleep(2)
-            state.refresh()
-
-    threading.Thread(target=watch, daemon=True).start()
+    watch_save(state)
     if args.joycon or args.list_buttons:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:

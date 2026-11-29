@@ -161,14 +161,47 @@ def load_layout(path: str | None = None) -> dict:
         return json.load(f)
 
 
+# A druid's forms swap the main bar (ActionButton1-12) to a page of its own: slot = page offset + button number.
+# Travel and Aquatic Form keep the caster bar.
+FORM_PAGES = (("", 0), ("Cat", 72), ("Prowl", 84), ("Bear", 96), ("Moonkin", 108))
+
+
+def main_bar_number(tid: str) -> int | None:
+    if not tid.startswith("bar:ACTIONBUTTON"):
+        return None
+    try:
+        return int(tid[len("bar:ACTIONBUTTON") :])
+    except ValueError:
+        return None
+
+
+def form_names(pm: PadMap, tid: str) -> list[tuple[str, str]]:
+    """What a main bar key casts in each form: [("", "Wrath"), ("Bear", "Maul"), ("Cat", "Claw")].
+    Only forms with a spell on that key; [] for other buttons or when every form has the same spell."""
+    n = main_bar_number(tid)
+    if not n:
+        return []
+    out = [(form, pm.labels[off + n]) for form, off in FORM_PAGES if pm.labels.get(off + n)]
+    return out if len({name for _, name in out}) > 1 else []
+
+
+def say_pressed(pm: PadMap, it: Item) -> str:
+    """Words for what a tap did. A main bar key casts your current form's spell, so it names them all."""
+    forms = form_names(pm, it.id)
+    if forms:
+        return " / ".join(f"{form} {name}" if form else name for form, name in forms)
+    n = main_bar_number(it.id)
+    return (pm.labels.get(n) if n else None) or it.label or ""
+
+
 def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
     it = pm.items.get(tid)
-    label = it.label if it else None
-    if not label and tid.startswith("bar:ACTIONBUTTON"):
-        label = pm.labels.get(int(tid[len("bar:ACTIONBUTTON") :]))
+    n = main_bar_number(tid)
+    label = (pm.labels.get(n) if n else None) or (it.label if it else None)  # caster spell, whatever form at /reload
     return {
         "id": tid,
         "label": label or "",
+        "forms": [{"form": form, "name": name} for form, name in form_names(pm, tid) if form],
         "key": key_text(it.key) if it else "",
         "live": bool(it and it.r),
         "ok": bool(it and parse_key(it.key)),

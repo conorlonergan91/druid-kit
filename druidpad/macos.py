@@ -1,7 +1,8 @@
 """The Mac side of DruidPad: press keys (Quartz events) and take pictures of the WoW window.
 
 Needs: python3 -m pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa (and pyobjc-framework-ScreenCaptureKit
-for newer macOS). Permissions: Accessibility (keys) and Screen Recording (pictures) for the app running Python.
+for newer macOS). Permissions: Accessibility (keys) and Screen Recording (pictures) go to DruidPad.app
+(app/install.sh), which starts Python, so Terminal never needs them.
 """
 
 from __future__ import annotations
@@ -194,7 +195,7 @@ class MacCapture:
                 self.sck = True
         if img is None:
             img = self._grab_sck(wid)
-        self.why = "" if img is not None else "no picture: allow Screen Recording for Terminal"
+        self.why = "" if img is not None else "no picture: allow Screen Recording for DruidPad"
         return img
 
     def frame(self, plan, width, height, aspect, quality=0.72):

@@ -112,6 +112,33 @@ v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
 check([p["id"] for p in v["pages"]] == ["fight", "party", "utility", "kit"], "pages for the tabs", v["pages"])
 fr = urllib.request.urlopen(base + "/frame.jpg?t=tok&page=fight")
 check(fr.status == 204 and fr.headers.get("X-Why"), "no picture: says why, the phone shows names and keys")
+
+# forms: the main bar keys follow Bear, Cat and Prowl (their own bar pages), even if the save was made in Bear
+pm.labels.update({73: "Claw", 75: "Rake", 97: "Maul", 99: "Demoralizing Roar", 87: "Ravage"})
+pm.items["bar:ACTIONBUTTON3"].label = "Demoralizing Roar"  # /reload in Bear: the button showed the Bear spell
+t3 = page_view(pm, layout, "fight")["zones"]["left"][1][0]
+check(t3["label"] == "Moonfire", "key 3 is named by its caster spell, not the form at /reload", t3)
+want = [
+    {"form": "Cat", "name": "Rake"},
+    {"form": "Prowl", "name": "Ravage"},
+    {"form": "Bear", "name": "Demoralizing Roar"},
+]
+check(t3["forms"] == want, "and by what it casts in each form", t3)
+t1 = page_view(pm, layout, "fight")["zones"]["left"][2][0]
+check(
+    t1["label"] == "" and t1["forms"] == [{"form": "Cat", "name": "Claw"}, {"form": "Bear", "name": "Maul"}],
+    "a key empty in caster form still shows its Cat and Bear spells",
+    t1,
+)
+t2 = page_view(pm, layout, "fight")["zones"]["left"][0][0]
+check(t2["forms"] == [], "a key with the same spell in every form has no form names", t2)
+cure = [t for z in util["zones"].values() for r in z for t in r if t["id"] == "bar:MULTIACTIONBAR1BUTTON2"][0]
+check(cure["forms"] == [], "Shift row keys don't change with forms")
+state.pm = pm
+sender.log.clear()
+r = post("/press?t=tok", {"id": "bar:ACTIONBUTTON3"})
+check(sender.log == ["down 3", "up 3"], "in any form the tap presses the same key 3 (the game picks the spell)")
+check(r.get("what") == "Moonfire / Cat Rake / Prowl Ravage / Bear Demoralizing Roar", "tap message names each form", r)
 srv.shutdown()
 os.unlink(tmp.name)
 done("py_druidpad_test")

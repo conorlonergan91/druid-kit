@@ -35,8 +35,8 @@ function UnitHealth() return 50 end function UnitHealthMax() return 100 end
 function UnitPower() return 50 end function UnitPowerMax() return 100 end function UnitLevel() return 16 end function UnitPowerType() return 0 end
 function UnitIsDeadOrGhost() return false end function UnitInRange() return true end
 function UnitThreatSituation() return 0 end function UnitGroupRolesAssigned() return "NONE" end function UnitIsUnit() return false end
-SLOTS={[3]=8921,[4]=774,[5]=8936}
-NAMES={[774]="Rejuvenation",[8936]="Regrowth",[8921]="Moonfire"}
+SLOTS={[3]=8921,[4]=774,[5]=8936,[99]=6807,[75]=1822}
+NAMES={[774]="Rejuvenation",[8936]="Regrowth",[8921]="Moonfire",[6807]="Maul",[1822]="Rake"}
 C_ActionBar={GetActionInfo=function(s) if SLOTS[s] then return "spell",SLOTS[s] end end,
   GetActionTexture=function(s) return "tex"..s end,
   GetActionCooldown=function() return {startTime=0,duration=0} end}
@@ -113,7 +113,7 @@ n=DruidKit_PadExport()
 pad=DruidKitDB.pad
 byid={} for _,t in ipairs(pad.items) do byid[t.id]=t end
 ab=byid["bar:ACTIONBUTTON3"]; st=byid["bar:SHAPESHIFTBUTTON2"]; cb=byid["card:2:1"]; kit=byid["kit:DRUIDKIT_STEPS"]
-res={ab.key, ab.label, ab.r[1], ab.r[2], ab.r[3], ab.r[4], st.key, st.label, byid["card:2"].unit, cb.key, cb.label, kit.key, pad.aspect, pad.labels[4]}
+res={ab.key, ab.label, ab.r[1], ab.r[2], ab.r[3], ab.r[4], st.key, st.label, byid["card:2"].unit, cb.key, cb.label, kit.key, pad.aspect, pad.labels[4], pad.labels[99], pad.labels[75]}
 """)
 r = list(L.globals().res.values())
 print("map", r)
@@ -122,6 +122,7 @@ check(r[2:6] == [0.1, 0.96, 0.02, 0.04], "rect as screen fractions from the top-
 check(r[6:8] == ["G", "Cat Form"], "form without a bar key uses its spell key", r[6:8])
 check(r[8] == "party1" and r[9] == "SHIFT-NUMPAD1" and r[10] == "Rejuvenation", "card button: person, key, spell", r)
 check(r[11] == "ALT-N" and r[12] == 2 and r[13] == "Rejuvenation", "kit keys, screen shape, every form's bar names", r)
+check(r[14:16] == ["Maul", "Rake"], "Bear (97-108) and Cat (73-84) bars saved too, so the phone follows forms", r)
 
 L.execute(r"""
 c2.IsVisible=function() return false end

@@ -216,11 +216,10 @@ local function export()
     local key = GetBindingKey and GetBindingKey(b)
     if key then add({ id = "kit:" .. b, kind = "kit", key = key, label = KIT_LABEL[b] or b }) end
   end
-  -- every form's bar, so the phone can name a button even without a picture
+  -- every action slot, so the phone can name each key in every form (caster 1-12, Cat 73-84, Prowl 85-96,
+  -- Bear 97-108, Moonkin 109-120) even without a picture, whatever form you were in at /reload
   local labels = {}
-  for _, range in ipairs({ { 1, 12 }, { 61, 84 }, { 85, 108 } }) do
-    for s = range[1], range[2] do local l = actionLabel(s); if l then labels[s] = l end end
-  end
+  for s = 1, 120 do local l = actionLabel(s); if l then labels[s] = l end end
   local us = UIParent and (try(UIParent.GetEffectiveScale, UIParent) or 1) or 1
   DruidKitDB.pad = {
     v = 1,

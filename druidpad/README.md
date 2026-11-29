@@ -10,7 +10,10 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
 
 - **Fight:** keys 2, 3 (MAIN) and 1 down the left edge (6, 7, 8 next to them); 4, 5 and Attack down the right edge
   (9, -, = next to them); forms, Nature's Grasp, potion, food and Mark of the Wild in the middle. The main bar
-  changes with your form in game, so the phone follows Bear, Cat and Prowl by itself.
+  changes with your form in game, so the phone follows Bear, Cat, Prowl and Moonkin by itself: the pictures are
+  your real bar, and a tap on key 3 casts whatever 3 is in your current form. Without pictures, each key lists
+  its spell per form ("Moonfire, Bear: Maul, Cat: Claw"), and so does the message after a tap. Travel and
+  Aquatic Form use your caster bar.
 - **Party:** the Druid Kit party cards (health, LOW / !! / DEAD in words, HoT timers, cooldowns) with your heal keys
   1, 3, 0 and - next to them. Tap a spell on a card to cast it on that person. Tap P / C / ! / T / R on the portrait
   for the fixes, or anywhere else on the card to target them.
@@ -31,21 +34,39 @@ Moved the party view or a bar later? Type `/reload` and the phone picks it up wi
 
 ## 2. On the Mac (once)
 
-```bash
-cd ~/projects/druid-kit
-python3 -m pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ScreenCaptureKit
-python3 -m pip install qrcode            # optional: a QR code for the phone in Terminal
-python3 druidpad/druidpad.py
-```
+DruidPad runs as its own small app, **DruidPad.app**, so macOS gives its two permissions to DruidPad only, never to
+Terminal (anything you run in Terminal would get them too).
 
-- In System Settings > Privacy & Security, allow **Terminal** in both **Accessibility** (to press keys) and
-  **Screen & System Audio Recording** (to see your buttons). Then quit Terminal and start the script again.
-- The script finds Druid Kit's save in your WoW folder by itself. If it doesn't, add
-  `--saved ".../WTF/Account/<ACCOUNT>/<Realm>/<Character>/SavedVariables/DruidKit.lua"`.
-- It prints a link like `http://192.168.1.20:8765/?t=...`. The `t=` part is a password, so only your phone can
-  press keys. It stays the same every time.
+1. In Terminal, run the installer. It needs no permissions itself:
+
+   ```bash
+   cd ~/projects/druid-kit
+   sh druidpad/app/install.sh
+   ```
+
+   It puts DruidPad's Python packages in a folder of its own (`~/Library/Application Support/DruidPad`), builds
+   `~/Applications/DruidPad.app` with Apple's compiler (`xcode-select --install` if it asks) and signs it for this
+   Mac only.
+2. Open **DruidPad** (Spotlight: DruidPad). "DruidPad" appears in the menu bar at the top right and the phone link
+   page opens, with a QR code.
+3. macOS asks to let DruidPad control the computer: choose **Open System Settings** and turn **DruidPad** on under
+   **Accessibility** (to press keys). Then choose **Allow pictures…** in DruidPad's menu and turn DruidPad on under
+   **Screen & System Audio Recording** (to see your buttons).
+4. In DruidPad's menu choose **Stop DruidPad**, then open it again so macOS uses both.
+
+The menu says in words what works: `Keys: allowed`, `Pictures: allowed`, the pad map, and whether WoW is in front.
+The menu bar reads **DruidPad !** when something needs you. **Show phone link** opens the link page again.
+
+- The link looks like `http://192.168.1.20:8765/?t=...`. The `t=` part is a password, so only your phone can press
+  keys. It stays the same every time. Use DruidPad on your home Wi-Fi, not on public Wi-Fi.
+- The app finds Druid Kit's save in your WoW folder by itself.
 - No pictures yet (no Screen Recording permission, or WoW minimised)? The phone still works and shows spell names
   and keys instead.
+- Running `install.sh` again (after moving the folder or updating DruidPad) may mean allowing DruidPad again.
+- Uninstall: drag DruidPad from `~/Applications` to the Bin, remove it from both Privacy lists, and delete
+  `~/Library/Application Support/DruidPad`.
+- Terminal instead (for changes and Joy-Cons): `python3 druidpad/druidpad.py` works too, but then Terminal needs
+  both permissions. Turn them off again when you're done.
 
 ## 3. On the iPhone (once)
 
@@ -57,7 +78,7 @@ screen, and turn the phone sideways.
 Pair them in System Settings > Bluetooth: hold the small sync button on each Joy-Con's rail until the lights run.
 Try WoW's own controller mode first, because it gives you camera and targeting: `/console GamePadEnable 1`, then look
 for a Controller section in Options. If WoW Forever doesn't support that, `python3 druidpad/druidpad.py --joycon`
-turns the buttons into keys. The left stick is W/S and strafe Q/E, the right stick turns A/D, A/B/X/Y are keys
+turns the buttons into keys (from Terminal for now, not DruidPad.app, so Terminal needs Accessibility for this). The left stick is W/S and strafe Q/E, the right stick turns A/D, A/B/X/Y are keys
 3/2/4/1, the D-pad is 5-8, L/R are Bear and Cat Form, ZL jumps, ZR targets, − is Esc and + is autorun. Use
 `--list-buttons` to see each button's name, and change the mapping under `"joycon"` in `layout.json`.
 
@@ -92,5 +113,9 @@ software that does several actions from one press can get an account actioned.
 - `macos.py`: presses keys (Quartz events) and pictures the WoW window (Quartz, or ScreenCaptureKit on newer macOS),
   cropping the buttons into one JPEG per frame (up to 12 a second).
 - `druidpad.py`: the small web server the phone talks to. `pad.html`: the phone page.
-- Tests: `tests/pad_test.py` (addon) and `tests/py_druidpad_test.py` (server, dry run). Try the phone page on any
+- `app/`: DruidPad.app. `launcher.c` is the app's own program: it starts `run.sh` (and so Python) as its child and
+  stays its parent, which is how macOS knows the permissions belong to DruidPad. `menubar.py` is the menu bar
+  item, `install.sh` builds the app.
+- Tests: `tests/pad_test.py` (addon), `tests/py_druidpad_test.py` (server, dry run) and
+  `tests/py_druidpad_app_test.py` (the app). Try the phone page on any
   computer with `python3 druidpad/druidpad.py --dry-run` (keys are printed, no pictures).
