@@ -26,6 +26,7 @@ Full behaviour, every command and what a tester can check: [docs/FEATURES.md](do
 | Loot rolls | NEED / GREED / PASS advice that weighs your gear, the item's value and who in the party wears it; optional automatic Greed on materials and items you can't use (off until `/dk autoroll on`). Full bags while looting: TAKE or SKIP per item. |
 | Navigation (`Alt+G`, `/way`) | On-screen arrow with yards and turn directions from a map click, a pin, a guide **Go** or `/way`. Route steps can chain waypoints; the arrow warns when you stop getting closer, and the path you walk is logged so the planner can turn it into waypoints. |
 | Party view | Health in words and symbols, heal buttons that mirror the action bar, HoT timers, cure and buff buttons. |
+| DruidPad (`/dk pad keys`, `druidpad/`) | Your buttons on an iPhone: the Mac mirrors each in-game button (icon, cooldown, range) to the phone and presses its key when you tap it. Fight page with the main keys under your thumbs, Party page with the party cards (tap a spell on a person to cast it on them). One tap = one keypress. See [druidpad/README.md](druidpad/README.md). |
 | Helpers | Pre-pull HUD, rest prompt, catch-up tracker towards a friend's level, profession training reminders, dungeon quests and quest sharing. |
 
 ## Engineering notes
@@ -57,12 +58,14 @@ DruidKit/          the addon (Lua 5.1, loaded in toc order)
   DruidKit_Trainers.lua trainer pins, Go to window, navigation arrow, /way
   DruidKit_Steps.lua   step tracker: route window, auto-advance, automatic quest accept and hand-in
   DruidKit_Party.lua   party healing view
+  DruidKit_Pad.lua     DruidPad bridge: party pad keys, button places for the phone
   DruidKit_Helpers.lua HUD, catch-up tracker, profession lines
   DruidKit_Style.lua   shared window styling, key map window
   DruidKit_Dungeons.lua dungeon quests, quest sharing, quest XP line
   DruidKit_DungeonData.lua generated dungeon quest data (QuestieDB-derived, see NOTICE)
   DruidKit_Guide.lua   generated guide content, route and vendors (do not edit by hand)
 ClaudeProgress/    character-state exporter
+druidpad/          iPhone action pad: Mac server (screen mirror, keys) and the phone page
 tools/             guide generator, route builder and examples
 planner/           route-planning toolkit (rk.py), agent rules and task, eval tools
 docs/              feature behaviour (FEATURES.md) and UI style rules

@@ -1,0 +1,240 @@
+"""DruidPad logic that needs no Mac: WoW key names, the pad map Druid Kit saves, page layouts, tap -> key.
+
+The addon (DruidKit_Pad.lua) writes DruidKitDB.pad on every /reload and logout: each button's place on screen
+(fractions of the game screen, top-left origin), its key and its spell. This module turns that into what the
+phone shows and which key a tap presses.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import os
+import sys
+from dataclasses import dataclass, field
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "tools"))
+from save_state import as_list, read_lua  # noqa: E402
+
+# macOS virtual key codes for WoW key names (US layout positions)
+KEYCODES = {
+    "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11, "Q": 12,
+    "W": 13, "E": 14, "R": 15, "Y": 16, "T": 17,
+    "O": 31, "U": 32, "I": 34, "P": 35, "L": 37, "J": 38, "K": 40, "N": 45, "M": 46,
+    "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29,
+    "]": 30, "[": 33, "'": 39, ";": 41, "\\": 42, ",": 43, "/": 44, ".": 47, "`": 50,
+    "TAB": 48, "SPACE": 49, "ESCAPE": 53, "ENTER": 36, "BACKSPACE": 51,
+    "NUMPADDECIMAL": 65, "NUMPADMULTIPLY": 67, "NUMPADPLUS": 69, "NUMPADDIVIDE": 75, "NUMPADMINUS": 78,
+    "NUMPAD0": 82, "NUMPAD1": 83, "NUMPAD2": 84, "NUMPAD3": 85, "NUMPAD4": 86, "NUMPAD5": 87,
+    "NUMPAD6": 88, "NUMPAD7": 89, "NUMPAD8": 91, "NUMPAD9": 92,
+    "F1": 122, "F2": 120, "F3": 99, "F4": 118, "F5": 96, "F6": 97, "F7": 98, "F8": 100, "F9": 101,
+    "F10": 109, "F11": 103, "F12": 111,
+}  # fmt: skip
+MODS = ("ALT", "CTRL", "SHIFT", "META")
+NICE = {"ALT": "Opt", "CTRL": "Ctrl", "SHIFT": "Shift", "META": "Cmd", "ESCAPE": "Esc", "SPACE": "Space"}
+
+
+def parse_key(name: str | None) -> tuple[tuple[str, ...], str] | None:
+    """'CTRL-SHIFT-NUMPAD1' -> (('CTRL', 'SHIFT'), 'NUMPAD1'); 'SHIFT--' -> (('SHIFT',), '-'). None if unusable."""
+    if not name:
+        return None
+    mods, rest = [], name.upper()
+    while True:
+        for m in MODS:
+            if rest.startswith(m + "-") and len(rest) > len(m) + 1:
+                mods.append(m)
+                rest = rest[len(m) + 1 :]
+                break
+        else:
+            break
+    if rest not in KEYCODES:
+        return None
+    return tuple(mods), rest
+
+
+def key_text(name: str | None) -> str:
+    """Short label for the phone: 'SHIFT-1' -> 'Shift+1', 'CTRL-SHIFT-NUMPAD1' -> 'Ctrl+Shift+Num1'."""
+    p = parse_key(name)
+    if not p:
+        return ""
+    mods, key = p
+    key = NICE.get(key, key.replace("NUMPADDECIMAL", "Num.").replace("NUMPADPLUS", "Num+"))
+    key = key.replace("NUMPADMINUS", "Num-").replace("NUMPAD", "Num")
+    return "+".join([NICE[m] for m in mods] + [key])
+
+
+# ---------------------------------------------------------------------------
+# Finding and reading the save
+# ---------------------------------------------------------------------------
+WOW_ROOTS = [
+    "/Applications/World of Warcraft",
+    "~/Applications/World of Warcraft",
+    "~/mnt/World of Warcraft",
+]
+
+
+def find_saved(roots: list[str] | None = None) -> str | None:
+    """Newest DruidKit.lua under any WoW install's WTF folder (per-character SavedVariables)."""
+    found = []
+    for root in roots or WOW_ROOTS:
+        pattern = os.path.join(os.path.expanduser(root), "_*_", "WTF", "Account", "*", "*", "*", "SavedVariables")
+        found += glob.glob(os.path.join(pattern, "DruidKit.lua"))
+    return max(found, key=os.path.getmtime) if found else None
+
+
+@dataclass
+class Item:
+    id: str
+    kind: str  # bar, card, cardbtn, kit
+    key: str | None = None
+    label: str | None = None
+    r: tuple[float, float, float, float] | None = None  # x, y, w, h as screen fractions, top-left origin
+    card: int | None = None
+    item: int | None = None
+    unit: str | None = None
+
+
+@dataclass
+class PadMap:
+    items: dict[str, Item] = field(default_factory=dict)
+    labels: dict[int, str] = field(default_factory=dict)
+    aspect: float | None = None
+    saved_at: int = 0
+
+    @classmethod
+    def from_db(cls, db: dict) -> PadMap:
+        pad = (db or {}).get("pad") or {}
+        pm = cls(aspect=pad.get("aspect"), saved_at=int(pad.get("savedAt") or 0))
+        for t in as_list(pad.get("items")):
+            if not isinstance(t, dict) or "id" not in t:
+                continue
+            r = as_list(t.get("r"))
+            pm.items[t["id"]] = Item(
+                id=t["id"],
+                kind=t.get("kind", ""),
+                key=t.get("key"),
+                label=t.get("label"),
+                r=tuple(float(v) for v in r) if len(r) == 4 else None,
+                card=t.get("card"),
+                item=t.get("item"),
+                unit=t.get("unit"),
+            )
+        for k, v in (pad.get("labels") or {}).items():
+            if isinstance(k, int) and isinstance(v, str):
+                pm.labels[k] = v
+        return pm
+
+    @classmethod
+    def load(cls, path: str) -> PadMap:
+        return cls.from_db(read_lua(path).get("DruidKitDB") or {})
+
+    def cards(self) -> list[Item]:
+        return sorted((i for i in self.items.values() if i.kind == "card" and i.r), key=lambda i: int(i.id[5:]))
+
+    def hit(self, card: int, fx: float, fy: float) -> Item | None:
+        """The card button under a tap at (fx, fy), fractions of the card. Spell buttons win, then the fixes on
+        the portrait, then the card itself (= target that person)."""
+        c = self.items.get(f"card:{card}")
+        if not c or not c.r:
+            return None
+        x, y = c.r[0] + fx * c.r[2], c.r[1] + fy * c.r[3]
+        inside = [
+            i
+            for i in self.items.values()
+            if i.kind == "cardbtn" and i.card == card and i.r and i.item != 13 and _contains(i.r, x, y)
+        ]
+        if inside:
+            return min(inside, key=lambda i: i.item or 99)
+        return self.items.get(f"card:{card}:13")
+
+
+def _contains(r, x, y, pad=0.002):
+    return r[0] - pad <= x <= r[0] + r[2] + pad and r[1] - pad <= y <= r[1] + r[3] + pad
+
+
+# ---------------------------------------------------------------------------
+# Pages: what the phone shows
+# ---------------------------------------------------------------------------
+def load_layout(path: str | None = None) -> dict:
+    with open(path or os.path.join(HERE, "layout.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
+    it = pm.items.get(tid)
+    label = it.label if it else None
+    if not label and tid.startswith("bar:ACTIONBUTTON"):
+        label = pm.labels.get(int(tid[len("bar:ACTIONBUTTON") :]))
+    return {
+        "id": tid,
+        "label": label or "",
+        "key": key_text(it.key) if it else "",
+        "live": bool(it and it.r),
+        "ok": bool(it and parse_key(it.key)),
+        "main": main,
+    }
+
+
+def page_view(pm: PadMap, layout: dict, page: str) -> dict:
+    """The tiles of one page for the phone: zones of rows of tiles."""
+    spec = layout["pages"][page]
+    main = spec.get("main")
+    out = {"page": page, "kind": spec.get("kind", "tiles"), "zones": {}}
+    for zone, rows in spec.get("zones", {}).items():
+        out["zones"][zone] = [[tile(pm, t, t == main) for t in row] for row in rows]
+    if out["kind"] == "party":
+        out["cards"] = [
+            {"card": int(c.id[5:]), "unit": c.unit, "aspect": _aspect(pm, c.r)}
+            for c in pm.cards()
+            if c.r[2] > 0 and c.r[3] > 0
+        ]
+    if out["kind"] == "kit":
+        kit = [i for i in pm.items.values() if i.kind == "kit"]
+        order = layout.get("kit_order", [])
+        kit.sort(key=lambda i: order.index(i.id) if i.id in order else 99)
+        out["zones"] = {"center": [[tile(pm, i.id) for i in kit[n : n + 3]] for n in range(0, len(kit), 3)]}
+    return out
+
+
+def _aspect(pm: PadMap, r) -> float:
+    return round((r[2] * (pm.aspect or 16 / 10)) / r[3], 4)
+
+
+def sprite_plan(pm: PadMap, view: dict, tile_px: int = 112, card_w: int = 520) -> tuple[int, int, list[dict]]:
+    """Where each crop goes in the frame picture (one JPEG per frame): tiles in a row, cards below.
+    Returns (width, height, [{'id', 'src': game rect, 'dst': (x, y, w, h)}])."""
+    plan, x, y, row_h = [], 0, 0, 0
+    width = max(card_w, tile_px * 8)
+    tiles = [t for rows in view["zones"].values() for row in rows for t in row if t["live"]]
+    seen = set()
+    for t in tiles:
+        if t["id"] in seen:
+            continue
+        seen.add(t["id"])
+        if x + tile_px > width:
+            x, y = 0, y + row_h
+            row_h = 0
+        plan.append({"id": t["id"], "src": pm.items[t["id"]].r, "dst": (x, y, tile_px, tile_px)})
+        x += tile_px
+        row_h = max(row_h, tile_px)
+    y += row_h
+    for c in view.get("cards", []):
+        h = int(round(card_w / c["aspect"]))
+        plan.append({"id": f"card:{c['card']}", "src": pm.items[f"card:{c['card']}"].r, "dst": (0, y, card_w, h)})
+        y += h
+    return width, max(y, 1), plan
+
+
+def press_target(pm: PadMap, req: dict) -> Item | None:
+    """What a tap means: {'id': 'bar:ACTIONBUTTON3'} or {'card': 2, 'fx': 0.4, 'fy': 0.8}."""
+    if "card" in req:
+        try:
+            card, fx, fy = int(req["card"]), float(req["fx"]), float(req["fy"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not (0 <= fx <= 1 and 0 <= fy <= 1):
+            return None
+        return pm.hit(card, fx, fy)
+    it = pm.items.get(str(req.get("id", "")))
+    return it if it and it.kind in ("bar", "kit") else None

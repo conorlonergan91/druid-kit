@@ -1,0 +1,96 @@
+# DruidPad: your WoW buttons on your iPhone
+
+The iPhone sits between your Joy-Cons in a 3D-printed grip. The Mac copies your real in-game buttons onto the phone
+live: the same icons, cooldown sweeps, range and mana colouring. Tapping one presses that button's key in WoW.
+
+```
+ [Joy-Con L] [ iPhone: Fight / Party / Utility / Kit ] [Joy-Con R]   ~~ Wi-Fi ~~>   Mac: druidpad.py  ->  WoW
+                       ^ pictures of your buttons <-------------------------------- screen
+```
+
+- **Fight:** keys 2, 3 (MAIN) and 1 down the left edge (6, 7, 8 next to them); 4, 5 and Attack down the right edge
+  (9, -, = next to them); forms, Nature's Grasp, potion, food and Mark of the Wild in the middle. The main bar
+  changes with your form in game, so the phone follows Bear, Cat and Prowl by itself.
+- **Party:** the Druid Kit party cards (health, LOW / !! / DEAD in words, HoT timers, cooldowns) with your heal keys
+  1, 3, 0 and - next to them. Tap a spell on a card to cast it on that person. Tap P / C / ! / T / R on the portrait
+  for the fixes, or anywhere else on the card to target them.
+- **Utility:** the Shift row (Mark of the Wild, Thorns, food, hearthstone, herbs, potion, Revive, Moonglade) and forms.
+- **Kit:** Druid Kit's windows and modes (steps, heal/quest mode, autorun, bag check, Go to, guide).
+
+The top-right box says in words what happened: "Rejuvenation on party member 2", "WoW not in front", "Mac not reachable".
+
+## 1. In game (once)
+
+1. Quit WoW completely (Cmd+Q) and start it again, because DruidPad adds a new addon file.
+2. Type `/dk pad keys`. This gives every party card button a key on the numpad. A MacBook has no numpad, so these
+   keys are free. The phone sends them for you.
+3. Join a party, or type `/dk party test` to preview the cards, then `/reload`. This saves where every button is
+   on your screen.
+
+Moved the party view or a bar later? Type `/reload` and the phone picks it up within 2 seconds.
+
+## 2. On the Mac (once)
+
+```bash
+cd ~/projects/druid-kit
+python3 -m pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa pyobjc-framework-ScreenCaptureKit
+python3 -m pip install qrcode            # optional: a QR code for the phone in Terminal
+python3 druidpad/druidpad.py
+```
+
+- In System Settings > Privacy & Security, allow **Terminal** in both **Accessibility** (to press keys) and
+  **Screen & System Audio Recording** (to see your buttons). Then quit Terminal and start the script again.
+- The script finds Druid Kit's save in your WoW folder by itself. If it doesn't, add
+  `--saved ".../WTF/Account/<ACCOUNT>/<Realm>/<Character>/SavedVariables/DruidKit.lua"`.
+- It prints a link like `http://192.168.1.20:8765/?t=...`. The `t=` part is a password, so only your phone can
+  press keys. It stays the same every time.
+- No pictures yet (no Screen Recording permission, or WoW minimised)? The phone still works and shows spell names
+  and keys instead.
+
+## 3. On the iPhone (once)
+
+Join the same Wi-Fi, open the link in **Safari**, then Share > **Add to Home Screen**. Open it from there, full
+screen, and turn the phone sideways.
+
+## Joy-Cons
+
+Pair them in System Settings > Bluetooth: hold the small sync button on each Joy-Con's rail until the lights run.
+Try WoW's own controller mode first, because it gives you camera and targeting: `/console GamePadEnable 1`, then look
+for a Controller section in Options. If WoW Forever doesn't support that, `python3 druidpad/druidpad.py --joycon`
+turns the buttons into keys. The left stick is W/S and strafe Q/E, the right stick turns A/D, A/B/X/Y are keys
+3/2/4/1, the D-pad is 5-8, L/R are Bear and Cat Form, ZL jumps, ZR targets, − is Esc and + is autorun. Use
+`--list-buttons` to see each button's name, and change the mapping under `"joycon"` in `layout.json`.
+
+## The grip for iPhone 16
+
+- **Recommended:** Self clamping phone Joycon grip controller, https://makerworld.com/models/926619.
+  It has printed rails (no Nintendo parts) and clamps any phone up to 20 cm with a rubber band, so it works with or
+  without a case. About 4 h at 0.2 mm, 2 walls, 15% infill. Lightly sand where the band sits.
+- **Alternative:** iPhone to Handheld (MagSafe), https://makerworld.com/models/484974. Print the *iPhone* version,
+  not Plus. It needs a MagSafe magnet ring (54.6 mm outer, 45.8 mm inner, under 2.5 mm thick) dropped in at a print
+  pause. Makers reported weak magnet hold and fragile rails.
+
+## Changing the pages
+
+Edit `layout.json`. Each tile is `bar:<WoW binding>`, for example `bar:ACTIONBUTTON3` (main bar key 3),
+`bar:MULTIACTIONBAR1BUTTON5` (Shift+3) or `bar:SHAPESHIFTBUTTON1` (first form). In `left`, the first tile of each
+row sits at the edge; in `right`, the last one does. Restart the script after a change.
+
+## Blizzard's rules
+
+One tap sends one keybind, which is one action. Nothing repeats, chains or runs on a timer. The Mac only presses keys
+that Druid Kit saved for a button, and only while WoW is the front window. The pictures are a copy of what's already
+on your screen (like a second display): nothing is read out of the game. Keep it this way, because hardware or
+software that does several actions from one press can get an account actioned.
+
+## How it works (for changes)
+
+- `DruidKit/DruidKit_Pad.lua`: hidden secure buttons that copy each party card button (spell slot, person) out of
+  combat and get the numpad keys. On every /reload and logout it writes `DruidKitDB.pad`: each button's place
+  (fractions of the screen), key and spell.
+- `padmap.py`: reads that save, builds the pages, works out which button a tap on a card means.
+- `macos.py`: presses keys (Quartz events) and pictures the WoW window (Quartz, or ScreenCaptureKit on newer macOS),
+  cropping the buttons into one JPEG per frame (up to 12 a second).
+- `druidpad.py`: the small web server the phone talks to. `pad.html`: the phone page.
+- Tests: `tests/pad_test.py` (addon) and `tests/py_druidpad_test.py` (server, dry run). Try the phone page on any
+  computer with `python3 druidpad/druidpad.py --dry-run` (keys are printed, no pictures).

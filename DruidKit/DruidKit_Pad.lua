@@ -1,0 +1,278 @@
+-- Druid Kit: DruidPad bridge (iPhone action pad, see druidpad/README.md).
+-- The phone mirrors your real buttons (icons, cooldowns, range) from the Mac's screen and presses their keys.
+-- This file gives the party view's buttons keys of their own and writes where every button sits on screen.
+--
+--   /dk pad keys    bind the party pad keys (numpad keys a MacBook has no use for), out of combat, free keys only
+--   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
+--   /dk pad         status
+--
+-- Keys: one keypress = one click on one of your buttons = one spell. Nothing here casts by itself.
+-- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
+--   Numpad 1-7 the card's spell buttons, 8 Cure Poison (P), 9 Remove Curse (C), 0 Mark of the Wild (!),
+--   . Thorns (T), + Revive/Rebirth (R), - target that person.
+-- Taint: keys change only on /dk pad keys, out of combat, never at login, and end with the reload popup.
+-- Proxy buttons copy the card buttons' attributes out of combat; in combat they keep the last copy (the cards
+-- can't change in combat either).
+
+local CARDS, BTNS = 5, 7
+local KEYS = { "NUMPAD1", "NUMPAD2", "NUMPAD3", "NUMPAD4", "NUMPAD5", "NUMPAD6", "NUMPAD7",
+               "NUMPAD8", "NUMPAD9", "NUMPAD0", "NUMPADDECIMAL", "NUMPADPLUS", "NUMPADMINUS" }
+local UNIT_MODS = { "", "SHIFT-", "CTRL-", "ALT-", "CTRL-SHIFT-" }
+-- items after the spell buttons: card field, label
+local FIXES = { { "cureP", "Cure Poison" }, { "cureC", "Remove Curse" }, { "motw", "Mark of the Wild" },
+                { "thorns", "Thorns" }, { "res", "Revive / Rebirth" } }
+local TARGET = BTNS + #FIXES + 1   -- 13
+local COPY = { "type", "action", "spell", "macrotext", "unit" }
+
+-- Blizzard bars the phone mirrors: button name prefix, binding prefix, count, kind
+local BARS = {
+  { "ActionButton", "ACTIONBUTTON", 12 },
+  { "MultiBarBottomLeftButton", "MULTIACTIONBAR1BUTTON", 12 },
+  { "MultiBarBottomRightButton", "MULTIACTIONBAR2BUTTON", 12 },
+  { "StanceButton", "SHAPESHIFTBUTTON", 10 },
+}
+-- Druid Kit's own keys (and autorun) for the phone's Kit page
+local KIT = { "DRUIDKIT_TOGGLEGUIDE", "DRUIDKIT_STEPS", "DRUIDKIT_BAGS", "DRUIDKIT_GOTO", "DRUIDKIT_TOGGLEMODE",
+              "TOGGLEAUTORUN", "DRUIDKIT_TAB1", "DRUIDKIT_TAB2", "DRUIDKIT_TAB8" }
+local KIT_LABEL = { DRUIDKIT_TOGGLEGUIDE = "Guide", DRUIDKIT_STEPS = "Steps + arrow", DRUIDKIT_BAGS = "Bag check",
+                    DRUIDKIT_GOTO = "Go to", DRUIDKIT_TOGGLEMODE = "Heal / Quest mode", TOGGLEAUTORUN = "Autorun",
+                    DRUIDKIT_TAB1 = "Guide: Now", DRUIDKIT_TAB2 = "Guide: Quests", DRUIDKIT_TAB8 = "Guide: Dungeons" }
+
+local function say(msg) print("|cff7fd35bDruid Kit:|r " .. msg) end
+local function plain(v) if v == nil then return nil end if issecretvalue and issecretvalue(v) then return nil end return v end
+local function try(fn, ...) if not fn then return end local ok, a, b, c, d = pcall(fn, ...) if ok then return a, b, c, d end end
+
+local proxies = {}      -- proxies[card][item] = button
+local syncPending = false
+
+local function proxyName(i, k) return "DruidKitPad" .. i .. "_" .. k end
+local function clickBinding(i, k) return "CLICK " .. proxyName(i, k) .. ":LeftButton" end
+local function wantKey(i, k) return UNIT_MODS[i] .. KEYS[k] end
+DruidKit_PadKey = wantKey
+
+local function card(i) return _G["DruidKitPartyCard" .. i] end
+local function source(c, k)
+  if not c then return nil end
+  if k <= BTNS then return c.btns and c.btns[k] end
+  local fix = FIXES[k - BTNS]
+  return fix and c[fix[1]]
+end
+
+-- Build ---------------------------------------------------------------------------------
+local function build()
+  for i = 1, CARDS do
+    proxies[i] = {}
+    for k = 1, TARGET do
+      local b = CreateFrame("Button", proxyName(i, k), UIParent, "SecureActionButtonTemplate")
+      b:RegisterForClicks("AnyUp", "AnyDown")   -- same as the card buttons: one cast per press
+      b:Hide()
+      proxies[i][k] = b
+    end
+  end
+end
+
+-- Copy the cards' buttons (spell slot, person) onto the proxies. Out of combat only.
+local function sync()
+  if InCombatLockdown() then syncPending = true; return end
+  syncPending = false
+  for i = 1, CARDS do
+    local c = card(i)
+    local unit = c and (c.unit or (c.GetAttribute and c:GetAttribute("unit"))) or (i == 1 and "player" or ("party" .. (i - 1)))
+    for k = 1, TARGET do
+      local p = proxies[i] and proxies[i][k]
+      if p then
+        if k == TARGET then
+          p:SetAttribute("type", "target"); p:SetAttribute("unit", unit)
+        else
+          local s = source(c, k)
+          for _, a in ipairs(COPY) do p:SetAttribute(a, s and s.GetAttribute and s:GetAttribute(a) or nil) end
+        end
+      end
+    end
+  end
+end
+DruidKit_PadSync = sync
+
+-- Keys ----------------------------------------------------------------------------------
+local function bindKeys()
+  if InCombatLockdown() then say("can't change keys in combat. Try again after the fight.") return end
+  if not SetBindingClick then say("this client can't bind buttons to keys.") return end
+  local bound, kept, taken = 0, 0, {}
+  for i = 1, CARDS do
+    for k = 1, TARGET do
+      local want, action = wantKey(i, k), clickBinding(i, k)
+      local have = GetBindingKey and GetBindingKey(action)
+      if have then
+        kept = kept + 1                         -- you (or an earlier /dk pad keys) chose one: leave it
+      else
+        local current = GetBindingAction and GetBindingAction(want) or ""
+        if current == nil or current == "" or current == action then
+          if SetBindingClick(want, proxyName(i, k), "LeftButton") ~= false then bound = bound + 1 end
+        else
+          table.insert(taken, want .. " (" .. tostring(current) .. ")")
+        end
+      end
+    end
+  end
+  if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
+  say(("pad keys: %d bound, %d already set."):format(bound, kept))
+  if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
+  sync()
+  if bound > 0 and DruidKit_AskReload then DruidKit_AskReload() end
+end
+
+-- Screen map ----------------------------------------------------------------------------
+-- Rects are fractions of the game screen (0-1, top-left origin), so the Mac can crop any resolution.
+local function round(x) return math.floor(x * 100000 + 0.5) / 100000 end
+local function rect(f)
+  if not (f and f.GetRect and UIParent) then return nil end
+  local l, b, w, h = try(f.GetRect, f)
+  l, b, w, h = plain(l), plain(b), plain(w), plain(h)
+  if not (l and b and w and h) or w <= 0 or h <= 0 then return nil end
+  local s = try(f.GetEffectiveScale, f) or 1
+  local us = try(UIParent.GetEffectiveScale, UIParent) or 1
+  local W, H = (try(UIParent.GetWidth, UIParent) or 0) * us, (try(UIParent.GetHeight, UIParent) or 0) * us
+  if W <= 0 or H <= 0 then return nil end
+  return { round(l * s / W), round(1 - (b + h) * s / H), round(w * s / W), round(h * s / H) }
+end
+
+local function spellName(id)
+  if C_Spell and C_Spell.GetSpellName then local n = try(C_Spell.GetSpellName, id); if n then return n end end
+  if GetSpellInfo then return (try(GetSpellInfo, id)) end
+end
+local function actionLabel(slot)
+  if not slot then return nil end
+  local kind, id
+  if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot)
+  elseif GetActionInfo then kind, id = try(GetActionInfo, slot) end
+  kind, id = plain(kind), plain(id)
+  if kind == "spell" and id then return spellName(id) end
+  if kind == "macro" and id and GetMacroInfo then return (try(GetMacroInfo, id)) end
+  if kind == "item" and id and GetItemInfo then return (try(GetItemInfo, id)) end
+end
+
+local function formName(i)
+  if not GetShapeshiftFormInfo then return nil end
+  local _, b, _, d = try(GetShapeshiftFormInfo, i)
+  if type(b) == "string" then return b end   -- classic: icon, name, active, castable
+  if d then return spellName(d) end          -- modern: icon, active, castable, spellID
+end
+
+local function shown(f) return f and f.IsVisible and try(f.IsVisible, f) and true or false end
+
+local function export()
+  DruidKitDB = DruidKitDB or {}
+  local items = {}
+  local function add(t) items[#items + 1] = t end
+  for _, bar in ipairs(BARS) do
+    local prefix, bind, n = bar[1], bar[2], bar[3]
+    for i = 1, n do
+      local f = _G[prefix .. i]
+      local r = shown(f) and rect(f)
+      if r then
+        local key = GetBindingKey and GetBindingKey(bind .. i)
+        local label
+        if bind == "SHAPESHIFTBUTTON" then
+          label = formName(i)
+          if not key and label and GetBindingKey then key = GetBindingKey("SPELL " .. label) end
+        else
+          label = actionLabel(f.action or (f.GetAttribute and f:GetAttribute("action")) or (bind == "ACTIONBUTTON" and i) or nil)
+        end
+        add({ id = "bar:" .. bind .. i, kind = "bar", key = key, label = label, r = r })
+      end
+    end
+  end
+  for i = 1, CARDS do
+    local c = card(i)
+    local cr = shown(c) and rect(c)
+    if cr then
+      local unit = c.unit or (c.GetAttribute and c:GetAttribute("unit"))
+      add({ id = "card:" .. i, kind = "card", unit = unit, r = cr })
+      for k = 1, TARGET do
+        local f = (k == TARGET) and c or source(c, k)
+        local r = rect(f)
+        if r then
+          local label = (k == TARGET and "Target") or (k > BTNS and FIXES[k - BTNS][2]) or f.spell or nil
+          add({ id = ("card:%d:%d"):format(i, k), kind = "cardbtn", card = i, item = k,
+                key = GetBindingKey and GetBindingKey(clickBinding(i, k)), label = label, r = r })
+        end
+      end
+    end
+  end
+  -- Solo (cards hidden): keep the card places from the last save, with today's keys.
+  local anyCard = false
+  for _, t in ipairs(items) do if t.kind == "card" then anyCard = true break end end
+  local old = DruidKitDB.pad and DruidKitDB.pad.items
+  if not anyCard and type(old) == "table" then
+    for _, t in ipairs(old) do
+      if t.kind == "card" then add(t)
+      elseif t.kind == "cardbtn" and t.card and t.item then
+        t.key = GetBindingKey and GetBindingKey(clickBinding(t.card, t.item)) or t.key
+        add(t)
+      end
+    end
+  end
+  for _, b in ipairs(KIT) do
+    local key = GetBindingKey and GetBindingKey(b)
+    if key then add({ id = "kit:" .. b, kind = "kit", key = key, label = KIT_LABEL[b] or b }) end
+  end
+  -- every form's bar, so the phone can name a button even without a picture
+  local labels = {}
+  for _, range in ipairs({ { 1, 12 }, { 61, 84 }, { 85, 108 } }) do
+    for s = range[1], range[2] do local l = actionLabel(s); if l then labels[s] = l end end
+  end
+  local us = UIParent and (try(UIParent.GetEffectiveScale, UIParent) or 1) or 1
+  DruidKitDB.pad = {
+    v = 1,
+    savedAt = time and time() or 0,
+    aspect = UIParent and round(((try(UIParent.GetWidth, UIParent) or 4) * us) / ((try(UIParent.GetHeight, UIParent) or 3) * us)) or nil,
+    items = items, labels = labels,
+  }
+  return #items
+end
+DruidKit_PadExport = export
+
+-- Command ---------------------------------------------------------------------------------
+function DruidKit_PadCommand(arg)
+  local a = ((arg or ""):match("^(%S*)") or ""):lower()
+  if a == "keys" then bindKeys()
+  elseif a == "save" then
+    local n = export()
+    say(("pad map: %d buttons noted. Type /reload to write it for the phone."):format(n))
+  else
+    local have = 0
+    for i = 1, CARDS do for k = 1, TARGET do if GetBindingKey and GetBindingKey(clickBinding(i, k)) then have = have + 1 end end end
+    local pad = DruidKitDB and DruidKitDB.pad
+    say(("DruidPad: %d of %d party keys set, pad map %s."):format(have, CARDS * TARGET,
+      pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
+    say("/dk pad keys (bind the party keys) · /dk pad save (note button places, then /reload)")
+  end
+end
+
+-- /dk pad: added to Druid Kit's /dk without changing it.
+if SlashCmdList and SlashCmdList.DRUIDKIT then
+  local orig = SlashCmdList.DRUIDKIT
+  SlashCmdList.DRUIDKIT = function(msg)
+    local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    if cmd and cmd:lower() == "pad" then return DruidKit_PadCommand(rest) end
+    return orig(msg)
+  end
+end
+
+-- Events ----------------------------------------------------------------------------------
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
+                     "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED" }) do
+  pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, e)
+  if e == "PLAYER_LOGIN" then
+    local ok, err = pcall(build)
+    if not ok then say("DruidPad keys failed to load: " .. tostring(err)) end
+    return
+  end
+  if e == "PLAYER_LOGOUT" then pcall(export) return end   -- also runs on /reload: the map is always fresh
+  if e == "PLAYER_REGEN_ENABLED" and not syncPending then return end
+  -- after the party view has placed its spells (it does so on the same events)
+  if C_Timer and C_Timer.After then C_Timer.After(0.5, sync) else sync() end
+end)

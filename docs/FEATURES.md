@@ -53,6 +53,7 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk go` (`/dk goto`) | Open or close Go to. |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
 | `/dk party test\|on\|off\|size small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
+| `/dk pad keys` / `/dk pad save` / `/dk pad` | DruidPad (iPhone pad): bind the party pad keys (refused in combat, free keys only), note where every button is, status. See DruidPad. |
 | `/dk catchup [LEVEL\|NAME]` | Catch-up target: a level, a friend or guild member by name, or blank for your highest friend. |
 | `/dk tracker on\|off`, `/dk hud on\|off`, `/dk rest on\|off` | Show or hide the helper panels. |
 | `/dk unlock` / `/dk lock` | Show the helper panels and party preview so you can drag them / lock them again. |
@@ -417,6 +418,39 @@ Touch, Alt Cure Poison.
 - A dragged spot is kept in screen units, so a size change doesn't move it (spots from older versions were saved at
   full size).
 - Errors are logged to the saved variables instead of breaking the view.
+
+## DruidPad (iPhone action pad)
+
+**Open:** `/dk pad keys` once (out of combat), reload, then run `python3 druidpad/druidpad.py` on the Mac and open the
+link it prints on the iPhone. Setup: `druidpad/README.md`. The addon part is `DruidKit_Pad.lua` (a new file: full
+quit, not /reload, the first time).
+
+**What it does:** the phone shows your own buttons, cut live out of the Mac's screen (so icons, cooldown sweeps,
+range and "not enough mana" look exactly as in game), and pressing one presses that button's key on the Mac.
+Pages: **Fight** (bar keys 1-3 and 6-8 down the left edge, 4/5/9/-/=/Attack down the right, forms and extras in the
+middle; key 3 marked MAIN), **Party** (the party view's cards; tap a spell button on a card to cast it on that
+person, the portrait's P/C/!/T/R for the fixes, anywhere else on the card to target them), **Utility** (the Shift
+row) and **Kit** (Druid Kit's own keys). Layout: `druidpad/layout.json`.
+
+Party keys (`/dk pad keys`): one hidden secure button per card button copies that button's spell slot and person
+out of combat, and gets a key: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on Numpad 1-7 (the card's
+spell buttons), Numpad 8 Cure Poison, 9 Remove Curse, 0 Mark of the Wild, `.` Thorns, `+` Revive/Rebirth, `-` target.
+A MacBook has no numpad, so these keys are free; the phone sends them.
+
+**Expected behaviour**
+
+- One tap = one keypress = one action. Nothing repeats, chains or runs on a timer, and the Mac only presses keys
+  that Druid Kit saved for a button, only while WoW is the front window.
+- `/dk pad keys` is refused in combat, binds only keys nothing else uses (and names the ones it left), keeps a key
+  you chose yourself, saves the bindings once and ends with the reload popup. Running it again changes nothing.
+- Every /reload and logout writes where each button is (`DruidKitDB.pad`): bars, stance bar, the party cards and
+  their buttons, Druid Kit's keys, and the name of every spell on each form's bar. Solo, the card places from the
+  last save in a party are kept. Moved the party view or a bar? /reload so the phone knows.
+- Proxies keep the last copy through combat (the party view can't change in combat either) and update after it.
+- `/dk pad` (and the other `/dk` commands) work as before: the pad command is added without changing Druid Kit's.
+- On the phone, a button with no key says "no key"; a button not on screen shows its spell name instead of a picture;
+  the status box says in words what was cast ("Rejuvenation on party member 2"), or why nothing was
+  ("WoW not in front", "Mac not reachable").
 
 ## Helpers: HUD, rest prompt, catch-up, professions
 

@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""DruidPad: your WoW buttons on your iPhone, live from the Mac's screen.
+
+Run on the Mac:   python3 druidpad/druidpad.py
+Open the link it prints on the iPhone (same Wi-Fi), then Share > Add to Home Screen.  Setup: druidpad/README.md.
+
+Blizzard's rule, kept here: one tap sends one keybind (one action). No sequences, timers or repeats; only keys of
+buttons Druid Kit saved can be sent, and only while WoW is the front window.
+
+  --saved PATH   Druid Kit's SavedVariables (default: the newest DruidKit.lua under the WoW folder)
+  --joycon       also turn Joy-Con buttons into keys (fallback if WoW's own controller mode doesn't work)
+  --dry-run      print keys instead of pressing them, no screen pictures (try the phone page anywhere)
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import secrets
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+from macos import DrySender, NoCapture, Presser  # noqa: E402
+from padmap import PadMap, find_saved, load_layout, page_view, press_target, sprite_plan  # noqa: E402
+
+MAX_FPS = 12
+
+
+class State:
+    """The pad map, reloaded when the game writes the save again (/reload, logout)."""
+
+    def __init__(self, saved, layout):
+        self.saved, self.layout = saved, layout
+        self.mtime, self.pm, self.lock = 0.0, PadMap(), threading.Lock()
+        self.refresh()
+
+    def refresh(self):
+        path = self.saved or find_saved()
+        if not path or not os.path.exists(path):
+            return
+        m = os.path.getmtime(path)
+        if m == self.mtime:
+            return
+        try:
+            pm = PadMap.load(path)
+        except (OSError, ValueError) as e:
+            print("can't read", path, e, flush=True)
+            return
+        with self.lock:
+            self.pm, self.mtime, self.saved = pm, m, path
+        n = sum(1 for i in pm.items.values() if i.kind == "bar")
+        c = len(pm.cards())
+        print(f"pad map: {n} bar buttons, {c} party cards ({path})", flush=True)
+
+    def status(self):
+        pm = self.pm
+        if not pm.items:
+            return "No pad map yet: in game type /dk pad keys, then /reload"
+        if not pm.cards():
+            return "No party cards yet: join a party (or /dk party test), then /reload"
+        return ""
+
+
+def make_handler(state, presser, capture, token):
+    with open(os.path.join(HERE, "pad.html"), encoding="utf-8") as f:
+        page_html = f.read()
+    frame_lock = threading.Lock()
+    last_frame = {"t": 0.0}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="application/json", headers=None):
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _q(self):
+            return parse_qs(urlparse(self.path).query)
+
+        def _token_ok(self):
+            return secrets.compare_digest(self._q().get("t", [""])[0], token)
+
+        def do_GET(self):
+            path = urlparse(self.path).path
+            if not self._token_ok():
+                return self._send(403, "Wrong or missing link. Use the link DruidPad printed on the Mac.", "text/plain")
+            if path in ("/", "/index.html"):
+                return self._send(200, page_html, "text/html; charset=utf-8")
+            page = self._q().get("page", ["fight"])[0]
+            if page not in state.layout["pages"]:
+                return self._send(404, "{}")
+            if path == "/view":
+                view = page_view(state.pm, state.layout, page)
+                view["pages"] = [{"id": k, "title": v.get("title", k)} for k, v in state.layout["pages"].items()]
+                return self._send(200, json.dumps(view))
+            if path == "/frame.jpg":
+                with frame_lock:  # one picture at a time, at most MAX_FPS
+                    wait = last_frame["t"] + 1 / MAX_FPS - time.time()
+                    if wait > 0:
+                        time.sleep(wait)
+                    last_frame["t"] = time.time()
+                    view = page_view(state.pm, state.layout, page)
+                    w, h, plan = sprite_plan(state.pm, view)
+                    jpg = capture.frame(plan, w, h, state.pm.aspect) if plan else None
+                if not jpg:
+                    return self._send(204, b"", headers={"X-Why": getattr(capture, "why", "") or "nothing to show"})
+                sprite = {p["id"]: p["dst"] for p in plan}
+                return self._send(200, jpg, "image/jpeg", {"X-Sprite": json.dumps(sprite, separators=(",", ":"))})
+            if path == "/status":
+                return self._send(
+                    200,
+                    json.dumps({"wow": presser.wow_in_front(), "map": state.status(), "saved": state.pm.saved_at}),
+                )
+            self._send(404, "{}")
+
+        def do_POST(self):
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                n = 0
+            if n > 1024:
+                self.close_connection = True
+                return self._send(413, "{}")
+            raw = self.rfile.read(n) if n else b""  # always read the body, so keep-alive stays in step
+            if urlparse(self.path).path != "/press" or not self._token_ok():
+                return self._send(403, "{}")
+            try:
+                req = json.loads(raw or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError
+            except ValueError:
+                return self._send(400, "{}")
+            it = press_target(state.pm, req)
+            if not it:
+                return self._send(200, json.dumps({"ok": False, "why": "nothing there"}))
+            if not it.key:
+                return self._send(200, json.dumps({"ok": False, "why": f"{it.label or 'that'} has no key in game"}))
+            ok = presser.tap(it.key)
+            who = state.pm.items.get(f"card:{it.card}") if it.card else None
+            what = it.label or ""
+            if who and who.unit:
+                what += " on you" if who.unit == "player" else " on party member " + who.unit.replace("party", "")
+            self._send(200, json.dumps({"ok": ok, "what": what, "why": "" if ok else "WoW is not the front window"}))
+
+    return Handler
+
+
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def run_joycon(layout, presser, list_buttons):
+    """Joy-Con buttons -> keys (pygame / SDL game controller). Each key is held while its button is held."""
+    os.environ.setdefault("SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", "1")  # left + right = one controller
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    import pygame
+    from pygame._sdl2 import controller
+
+    pygame.init()
+    controller.init()
+    cfg = layout["joycon"]
+    btn_map = {
+        getattr(pygame, "CONTROLLER_BUTTON_" + k.upper()): (k, v)
+        for k, v in cfg["buttons"].items()
+        if hasattr(pygame, "CONTROLLER_BUTTON_" + k.upper())
+    }
+    axes = {
+        "leftx": pygame.CONTROLLER_AXIS_LEFTX,
+        "lefty": pygame.CONTROLLER_AXIS_LEFTY,
+        "rightx": pygame.CONTROLLER_AXIS_RIGHTX,
+        "righty": pygame.CONTROLLER_AXIS_RIGHTY,
+    }
+    trig = {pygame.CONTROLLER_AXIS_TRIGGERLEFT: "lefttrigger", pygame.CONTROLLER_AXIS_TRIGGERRIGHT: "righttrigger"}
+    axis_map = {axes[k]: v for k, v in cfg.get("sticks", {}).items() if k in axes}
+    dead = float(cfg.get("deadzone", 0.45))
+    held, pads = set(), []
+
+    def hold(key, on):
+        if on and key not in held and presser.wow_in_front():
+            presser.sender.down(key)
+            held.add(key)
+        elif not on and key in held:
+            presser.sender.up(key)
+            held.discard(key)
+
+    print("Joy-Cons: waiting for a controller (pair them in Bluetooth settings first)...", flush=True)
+    clock = pygame.time.Clock()
+    while True:
+        for e in pygame.event.get():
+            if e.type == pygame.CONTROLLERDEVICEADDED:
+                pads.append(controller.Controller(e.device_index))
+                print("Controller connected:", pads[-1].name, flush=True)
+            elif e.type in (pygame.CONTROLLERBUTTONDOWN, pygame.CONTROLLERBUTTONUP):
+                down = e.type == pygame.CONTROLLERBUTTONDOWN
+                name, key = btn_map.get(e.button, (f"button {e.button}", None))
+                if list_buttons and down:
+                    print("pressed:", name, flush=True)
+                if key:
+                    hold(key, down)
+            elif e.type == pygame.CONTROLLERAXISMOTION:
+                v = e.value / 32767.0
+                if e.axis in trig and cfg["buttons"].get(trig[e.axis]):
+                    hold(cfg["buttons"][trig[e.axis]], v > 0.5)
+                elif e.axis in axis_map:
+                    hold(axis_map[e.axis]["neg"], v < -dead)
+                    hold(axis_map[e.axis]["pos"], v > dead)
+        if held and not presser.wow_in_front():  # switched away from WoW: let go of everything
+            for k in list(held):
+                hold(k, False)
+        clock.tick(250)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="DruidPad: your WoW buttons on your iPhone")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--saved", help="path to DruidKit.lua in WTF/.../SavedVariables")
+    ap.add_argument("--layout", help="phone layout JSON (default druidpad/layout.json)")
+    ap.add_argument("--joycon", action="store_true")
+    ap.add_argument("--list-buttons", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--any-app", action="store_true", help="send keys even when WoW is not in front")
+    args = ap.parse_args()
+
+    layout = load_layout(args.layout)
+    names = layout.get("wow_app_names", ["World of Warcraft"])
+    if args.dry_run:
+        sender, capture = DrySender(), NoCapture()
+    else:
+        try:
+            from macos import MacCapture, MacSender
+
+            sender, capture = MacSender(), MacCapture(names)
+        except ImportError:
+            sys.exit(
+                "Missing packages. Run:\n  python3 -m pip install pyobjc-framework-Quartz pyobjc-framework-Cocoa "
+                "pyobjc-framework-ScreenCaptureKit"
+            )
+    presser = Presser(sender, names, args.any_app)
+    state = State(args.saved, layout)
+    if state.status():
+        print(state.status(), flush=True)
+
+    token_file = os.path.join(HERE, ".druidpad_token")
+    if os.path.exists(token_file):
+        with open(token_file) as f:
+            token = f.read().strip()
+    else:
+        token = secrets.token_urlsafe(12)
+        with open(token_file, "w") as f:
+            f.write(token)
+
+    srv = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(state, presser, capture, token))
+    url = f"http://{lan_ip()}:{args.port}/?t={token}"
+    print(f"DruidPad ready. On your iPhone open:\n\n    {url}\n", flush=True)
+    try:
+        import qrcode  # optional: python3 -m pip install qrcode
+
+        q = qrcode.QRCode(border=1)
+        q.add_data(url)
+        q.print_ascii(invert=True)
+    except ImportError:
+        pass
+
+    def watch():
+        while True:
+            time.sleep(2)
+            state.refresh()
+
+    threading.Thread(target=watch, daemon=True).start()
+    if args.joycon or args.list_buttons:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            run_joycon(layout, presser, args.list_buttons)  # SDL wants the main thread on macOS
+        except ImportError:
+            sys.exit("Missing pygame. Run:  python3 -m pip install pygame")
+        except KeyboardInterrupt:
+            pass
+    else:
+        with contextlib.suppress(KeyboardInterrupt):
+            srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

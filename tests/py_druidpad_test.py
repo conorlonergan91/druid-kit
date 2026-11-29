@@ -1,0 +1,117 @@
+"""DruidPad server: WoW key names, the saved pad map, tap -> key on party cards, pages, and a dry-run round trip."""
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+from expect import check, done
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+sys.path.insert(0, os.path.join(ROOT, "druidpad"))
+
+import druidpad  # noqa: E402
+from macos import DrySender, NoCapture, Presser  # noqa: E402
+from padmap import PadMap, key_text, load_layout, page_view, parse_key, press_target, sprite_plan  # noqa: E402
+
+check(parse_key("CTRL-SHIFT-NUMPAD1") == (("CTRL", "SHIFT"), "NUMPAD1"), "modifiers + numpad key")
+check(parse_key("SHIFT--") == (("SHIFT",), "-"), "Shift+minus")
+check(parse_key("3") == ((), "3") and parse_key("META-F") == (("META",), "F"), "plain key, Cmd key")
+check(parse_key("BUTTON4") is None and parse_key(None) is None, "keys a phone can't press are refused")
+check(key_text("SHIFT-NUMPAD1") == "Shift+Num1" and key_text("ALT-N") == "Opt+N", "short key labels", key_text("ALT-N"))
+
+SAVE = r"""
+DruidKitDB = {
+  ["pad"] = {
+    ["v"] = 1, ["savedAt"] = 1234, ["aspect"] = 1.6,
+    ["items"] = {
+      { ["id"] = "bar:ACTIONBUTTON3", ["kind"] = "bar", ["key"] = "3", ["label"] = "Moonfire",
+        ["r"] = { 0.40, 0.90, 0.03, 0.048 } },
+      { ["id"] = "bar:ACTIONBUTTON1", ["kind"] = "bar", ["key"] = "1", ["r"] = { 0.34, 0.90, 0.03, 0.048 } },
+      { ["id"] = "bar:MULTIACTIONBAR1BUTTON2", ["kind"] = "bar", ["label"] = "Cure Poison",
+        ["r"] = { 0.40, 0.84, 0.03, 0.048 } },
+      { ["id"] = "card:2", ["kind"] = "card", ["unit"] = "party1", ["r"] = { 0.0, 0.2, 0.3, 0.15 } },
+      { ["id"] = "card:2:1", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 1, ["key"] = "SHIFT-NUMPAD1",
+        ["label"] = "Rejuvenation", ["r"] = { 0.10, 0.30, 0.02, 0.04 } },
+      { ["id"] = "card:2:8", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 8, ["key"] = "SHIFT-NUMPAD8",
+        ["label"] = "Cure Poison", ["r"] = { 0.01, 0.31, 0.02, 0.03 } },
+      { ["id"] = "card:2:13", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 13, ["key"] = "SHIFT-NUMPADMINUS",
+        ["label"] = "Target", ["r"] = { 0.0, 0.2, 0.3, 0.15 } },
+      { ["id"] = "kit:DRUIDKIT_STEPS", ["kind"] = "kit", ["key"] = "ALT-N", ["label"] = "Steps + arrow" },
+    },
+    ["labels"] = { [2] = "Wrath", [3] = "Moonfire" },
+  },
+}
+"""
+with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
+    tmp.write(SAVE)
+pm = PadMap.load(tmp.name)
+check(len(pm.items) == 8 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
+
+# taps on a card: fractions of the card picture
+hit = pm.hit(2, (0.105 - 0.0) / 0.3, (0.31 - 0.2) / 0.15)
+check(hit and hit.label == "Rejuvenation", "tap on a spell button = that spell", hit and hit.label)
+hit = pm.hit(2, 0.02 / 0.3, 0.32 / 0.15 - 0.2 / 0.15)
+check(hit and hit.label == "Cure Poison", "tap on the portrait's P = Cure Poison", hit and hit.label)
+hit = pm.hit(2, 0.8, 0.5)
+check(hit and hit.label == "Target", "tap anywhere else on the card = target that person", hit and hit.label)
+check(pm.hit(5, 0.5, 0.5) is None, "no card, nothing pressed")
+check(press_target(pm, {"card": 2, "fx": 1.5, "fy": 0.2}) is None, "taps outside the card are ignored")
+check(press_target(pm, {"id": "card:2:1"}) is None, "card buttons can't be pressed by id (only by place)")
+check(press_target(pm, {"id": "bar:ACTIONBUTTON3"}).key == "3", "bar tile by id")
+
+layout = load_layout()
+fight = page_view(pm, layout, "fight")
+left = fight["zones"]["left"]
+check(left[1][0]["id"] == "bar:ACTIONBUTTON3" and left[1][0]["main"], "key 3 sits at the left edge, marked MAIN")
+check(left[0][0]["label"] == "Wrath" and not left[0][0]["live"], "a button not on screen is named from the save")
+check(fight["zones"]["right"][0][1]["id"] == "bar:ACTIONBUTTON4", "key 4 at the right edge")
+ids = [t["id"] for z in fight["zones"].values() for row in z for t in row]
+check(len(ids) == len(set(ids)), "no button twice on the Fight page", ids)
+util = page_view(pm, layout, "utility")
+cure = [t for z in util["zones"].values() for r in z for t in r if t["id"] == "bar:MULTIACTIONBAR1BUTTON2"][0]
+check(cure["live"] and not cure["ok"] and cure["key"] == "", "a button with no key says so", cure)
+party = page_view(pm, layout, "party")
+check(party["cards"] == [{"card": 2, "unit": "party1", "aspect": 3.2}], "party page lists the cards", party["cards"])
+kit = page_view(pm, layout, "kit")
+check(kit["zones"]["center"][0][0]["key"] == "Opt+N", "kit page: Druid Kit's own keys", kit["zones"])
+w, h, plan = sprite_plan(pm, party)
+card = [p for p in plan if p["id"] == "card:2"][0]
+check(card["dst"][2] == 520 and card["dst"][3] == 162 and h >= card["dst"][1] + 162, "card keeps its shape", card)
+
+# round trip: tap a card on the phone -> the key on the Mac
+sender = DrySender()
+state = druidpad.State(tmp.name, layout)
+srv = ThreadingHTTPServer(
+    ("127.0.0.1", 0), druidpad.make_handler(state, Presser(sender, ["wow"], True), NoCapture(), "tok")
+)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def post(path, body):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST")
+    try:
+        return json.loads(urllib.request.urlopen(req).read())
+    except urllib.error.HTTPError as e:
+        return {"status": e.code}
+
+
+r = post("/press?t=tok", {"card": 2, "fx": 0.35, "fy": 0.73})
+check(
+    r.get("ok") and sender.log == ["down SHIFT-NUMPAD1", "up SHIFT-NUMPAD1"], "one tap = one keypress", (r, sender.log)
+)
+check("Rejuvenation" in r.get("what", ""), "the phone is told what was cast", r)
+check(post("/press?t=bad", {"id": "bar:ACTIONBUTTON3"}).get("status") == 403, "wrong link can't press keys")
+r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
+check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
+v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
+check([p["id"] for p in v["pages"]] == ["fight", "party", "utility", "kit"], "pages for the tabs", v["pages"])
+fr = urllib.request.urlopen(base + "/frame.jpg?t=tok&page=fight")
+check(fr.status == 204 and fr.headers.get("X-Why"), "no picture: says why, the phone shows names and keys")
+srv.shutdown()
+os.unlink(tmp.name)
+done("py_druidpad_test")
