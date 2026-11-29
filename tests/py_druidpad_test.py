@@ -102,6 +102,8 @@ row = opts["zones"]["center"][0]
 check(row[0]["label"] == "Healer mode" and row[0]["key"] == "Ctrl+Opt+Num1" and not row[0]["confirm"], "Options", row)
 rl = [t for r in opts["zones"]["center"] for t in r if t["id"] == "opt:reload"][0]
 check(rl["confirm"] and rl["ok"], "Reload asks for a second tap on the phone", rl)
+mr = [t for r in opts["zones"]["center"] for t in r if t["id"] == "mac:restart"][0]
+check(mr["confirm"] and "Restart DruidPad" in mr["label"], "Options: Restart DruidPad on the Mac (asks first)", mr)
 check(press_target(pm, {"id": "opt:heal"}).key == "ALT-CTRL-NUMPAD1", "an option is pressed by id")
 check(opts["panel"]["id"] == "panel:status" and opts["panel"]["aspect"] == 4.32, "Options: status line keeps its shape")
 check(opts["panel"]["height"] == 0.3, "Options: the status line takes a third of the page", opts["panel"])

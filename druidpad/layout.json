@@ -140,7 +140,8 @@
           [
             "opt:rollon",
             "opt:rolloff",
-            "opt:reload"
+            "opt:reload",
+            "mac:restart"
           ]
         ]
       }

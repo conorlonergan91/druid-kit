@@ -197,7 +197,21 @@ def say_pressed(pm: PadMap, it: Item) -> str:
     return (pm.labels.get(n) if n else None) or it.label or ""
 
 
+MAC_TILES = {"mac:restart": "Restart DruidPad on the Mac"}  # tiles for DruidPad itself, not WoW keys
+
+
 def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
+    if tid in MAC_TILES:
+        return {
+            "id": tid,
+            "label": MAC_TILES[tid],
+            "forms": [],
+            "key": "",
+            "live": False,
+            "ok": True,
+            "main": False,
+            "confirm": True,
+        }
     it = pm.items.get(tid)
     n = main_bar_number(tid)
     label = (pm.labels.get(n) if n else None) or (it.label if it else None)  # caster spell, whatever form at /reload

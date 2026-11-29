@@ -97,7 +97,7 @@ function setStatus(kind, text) {
 // ---- tiles --------------------------------------------------------------------------------
 function tileEl(t, extraCls) {
   if (!t || (!t.live && !t.label)) return el("div", "b empty");   // nothing on that game button
-  const text = /^(kit|opt):/.test(t.id);
+  const text = /^(kit|opt|mac):/.test(t.id);
   const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (text ? " text" : "") + (extraCls || ""));
   b.dataset.id = t.id;
   const pic = el("div", "pic"); b.appendChild(pic);
@@ -116,6 +116,7 @@ function tileEl(t, extraCls) {
       return;
     }
     if (b.armed) { clearTimeout(b.disarm); b.armed = false; b.classList.remove("arm"); l.textContent = t.label || "?"; }
+    if (t.id === "mac:restart") return restartMac(b);
     press(b, { id: t.id });
   });
   return b;
@@ -297,10 +298,20 @@ async function go(p) {
   if (view.kind !== "kit" && !(view.kind === "options" && !(view.panel && view.panel.aspect))) frameLoop(loopId);
 }
 
+// DruidPad restarts (button, menu, or by itself after an update): wait for it, then load the new page
+let version = null;
+async function restartMac(b) {
+  try { await fetch("/restart" + q(), { method: "POST", body: "{}" }); } catch (_) {}
+  sayUntil = Date.now() + 8000; setStatus("did", "Restarting DruidPad on the Mac…");
+  setTimeout(() => location.reload(), 4000);
+}
+
 // one status line, most important first: words only, the border colour just repeats them
 async function poll() {
   try {
     const j = await (await fetch("/status" + q("&page=" + page), { cache: "no-store" })).json();
+    if (version !== null && j.version && j.version !== version) return location.reload();   // new DruidPad: new page
+    version = j.version || version;
     if (j.map) setStatus("bad", j.map);
     else if (!j.wow) setStatus("bad", "WoW not in front: taps wait");
     else if (!live && picWhy && view && view.kind !== "kit") setStatus("ok", "Connected · names only: " + (j.pictures || picWhy).replace(/^no picture:?\s*/, "").replace(/^\((.*)\)$/, "$1"));

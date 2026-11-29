@@ -113,6 +113,53 @@ check(state.status().startswith("No pad map yet"), "no save yet: the app says wh
 check(not state.phone_connected() and state.summary() == "", "no phone yet, nothing saved yet")
 srv.server_close()
 
+# restart: the phone's button (token needed), the version the phone compares, and restarting after an update
+import json  # noqa: E402
+import threading  # noqa: E402
+import urllib.request  # noqa: E402
+
+srv, url, state, presser, capture, layout = druidpad.start(
+    port=0, dry_run=True, token_file=tok, saved=os.path.join(tmp, "none.lua")
+)
+restarts = []
+srv.RequestHandlerClass = druidpad.make_handler(state, presser, capture, t1, restart=lambda: restarts.append(1))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def post(path):
+    req = urllib.request.Request(base + path, data=b"{}", method="POST")
+    try:
+        return urllib.request.urlopen(req).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+check(post("/restart?t=wrong") == 403 and not restarts, "restart needs the phone link's password")
+check(post(f"/restart?t={t1}") == 200, "the phone's Restart button is answered first")
+time.sleep(0.6)
+check(restarts == [1], "then DruidPad starts again")
+st = json.loads(urllib.request.urlopen(f"{base}/status?t={t1}").read())
+check(st["version"] == druidpad.STARTED, "the phone sees which DruidPad it talks to (reloads when it changes)")
+srv.shutdown()
+
+code = os.path.join(tmp, "code")
+os.makedirs(code)
+for name in ("druidpad.py", "pad.html"):
+    with open(os.path.join(code, name), "w") as f:
+        f.write("v1")
+for name in ("druidpad.py", "pad.html"):  # the running version: written a while ago
+    os.utime(os.path.join(code, name), (time.time() - 60, time.time() - 60))
+old_here, druidpad.HERE = druidpad.HERE, code
+updates = []
+druidpad.watch_code(every=0.2, restart=lambda: updates.append(1))
+time.sleep(0.5)
+check(not updates, "no change: no restart")
+os.utime(os.path.join(code, "pad.html"), (time.time() - 3, time.time() - 3))  # an update, written 3 s ago
+time.sleep(0.8)
+check(updates == [1], "a new version on disk: DruidPad restarts by itself", updates)
+druidpad.HERE = old_here
+
 # the menu bar's words (no colour-only signals)
 lines, needs = menubar.status_lines(True, True, "", True, "Pad map: 30 bar buttons, 5 party cards (saved 18:40)", True)
 check(lines[0] == "Keys: allowed" and lines[1] == "Pictures: allowed" and not needs, "all fine", lines)

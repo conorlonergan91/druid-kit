@@ -3,7 +3,8 @@
 macOS gives the two permissions DruidPad needs, Accessibility (press keys) and Screen Recording (pictures of your
 buttons), to DruidPad.app, so Terminal never needs them. The menu bar shows "DruidPad", or "DruidPad !" when
 something needs you; its menu says in words what works, opens the phone link page, asks for the permissions and
-stops DruidPad. Joy-Con keys (--joycon) are not part of the app: try WoW's own controller mode first.
+restarts or stops DruidPad. It also restarts by itself when its own files change (an update).
+Joy-Con keys (--joycon) are not part of the app: try WoW's own controller mode first.
 """
 
 from __future__ import annotations
@@ -101,6 +102,7 @@ def run():
         return 1
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     druidpad.watch_save(state)
+    druidpad.watch_code()  # a new version on disk: start again by itself
     ws = NSWorkspace.sharedWorkspace()
 
     def open_url(u):
@@ -151,6 +153,7 @@ def run():
             self.add("Allow keys…", "allowKeys:")
             self.add("Allow pictures…", "allowPictures:")
             self.add("Open log", "openLog:")
+            self.add("Restart DruidPad", "restart:")
             self.menu.addItem_(NSMenuItem.separatorItem())
             self.add("Stop DruidPad", "stop:")
 
@@ -173,6 +176,9 @@ def run():
 
         def openLog_(self, _sender):
             open_url(LOG)
+
+        def restart_(self, _sender):
+            druidpad.restart_self()  # same program, same app: the permissions stay
 
         def stop_(self, _sender):
             NSApplication.sharedApplication().terminate_(None)

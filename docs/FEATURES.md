@@ -471,6 +471,10 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   the steps window back with DruidKitPos and scale 1. Steps page on the phone: the steps window live (two thirds of
   the page) and its buttons as keys: Back, Done, Skip, < Prev, Now, Next >, Go (Ctrl+Opt+Shift + Numpad 8 9 0 . + -
   /), plain buttons calling DruidKit_StepBack/Done/Skip/View/Go.
+- Restarts: DruidPad re-execs itself (same process, so DruidPad.app keeps Accessibility and Screen Recording) when
+  its own files change (2 s after the last write), from the menu bar's Restart DruidPad, or from the phone's Options
+  > Restart DruidPad on the Mac (POST /restart with the link's token; second tap to confirm). /status carries the
+  start time; the phone reloads its page when it changes.
 - Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
   "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
   the fight (Druid Kit's own queue).

@@ -36,6 +36,45 @@ from padmap import PadMap, find_saved, load_layout, page_view, press_target, say
 MAX_FPS = 12
 
 
+STARTED = time.time()  # the phone reloads its page when this changes (DruidPad restarted with new code)
+WATCHED = ("druidpad.py", "padmap.py", "macos.py", "pad.html", "layout.json", os.path.join("app", "menubar.py"))
+
+
+def code_stamp():
+    """Newest change to DruidPad's own files: a new version on disk means restart."""
+    stamps = []
+    for name in WATCHED:
+        with contextlib.suppress(OSError):
+            stamps.append(os.path.getmtime(os.path.join(HERE, name)))
+    return max(stamps, default=0.0)
+
+
+def restart_self():
+    """Start DruidPad again in the same process (same program, same parent), so DruidPad.app keeps its
+    permissions, and the new code, page and layout are read. Sockets close on exec; the phone reconnects."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+
+def watch_code(every=3.0, restart=restart_self):
+    """Restart by itself when DruidPad's files change (a git pull or an update), a moment after the last change."""
+    first = code_stamp()
+
+    def loop():
+        while True:
+            time.sleep(every)
+            now = code_stamp()
+            if now != first and time.time() - now > 2:  # wait for the update to finish writing
+                print("DruidPad: new version on disk, restarting", flush=True)
+                restart()
+                return
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
+    return t
+
+
 class State:
     """The pad map, reloaded when the game writes the save again (/reload, logout)."""
 
@@ -85,7 +124,7 @@ class State:
         return time.time() - self.phone_seen < within
 
 
-def make_handler(state, presser, capture, token):
+def make_handler(state, presser, capture, token, restart=None):
     with open(os.path.join(HERE, "pad.html"), encoding="utf-8") as f:
         page_html = f.read()
     frame_lock = threading.Lock()
@@ -149,6 +188,7 @@ def make_handler(state, presser, capture, token):
                     "map": state.status(page),
                     "saved": state.pm.saved_at,
                     "pictures": getattr(capture, "why", "") or "",
+                    "version": STARTED,
                 }
                 return self._send(200, json.dumps(body))
             self._send(404, "{}")
@@ -162,8 +202,13 @@ def make_handler(state, presser, capture, token):
                 self.close_connection = True
                 return self._send(413, "{}")
             raw = self.rfile.read(n) if n else b""  # always read the body, so keep-alive stays in step
-            if urlparse(self.path).path != "/press" or not self._token_ok():
+            path = urlparse(self.path).path
+            if path not in ("/press", "/restart") or not self._token_ok():
                 return self._send(403, "{}")
+            if path == "/restart":  # the phone's "Restart DruidPad" button: answer first, then start again
+                self._send(200, json.dumps({"ok": True, "what": "Restarting DruidPad on the Mac"}))
+                threading.Timer(0.3, restart or restart_self).start()
+                return None
             try:
                 req = json.loads(raw or b"{}")
                 if not isinstance(req, dict):
@@ -408,6 +453,7 @@ def main():
         pass
 
     watch_save(state)
+    watch_code()
     if args.joycon or args.list_buttons:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:

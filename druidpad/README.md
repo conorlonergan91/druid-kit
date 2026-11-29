@@ -90,6 +90,10 @@ link** (or opening DruidPad again) shows the link page.
 - The app finds Druid Kit's save in your WoW folder by itself.
 - No pictures yet (no Screen Recording permission, or WoW minimised)? The phone still works and shows spell names
   and keys instead.
+- **Restarting:** DruidPad restarts by itself a few seconds after its files change (a `git pull` or an update), and
+  the phone reloads its page by itself when it notices. To restart by hand: **Restart DruidPad** in its menu bar
+  menu, or Options > **Restart DruidPad on the Mac** on the phone (asks for a second tap). A restart keeps the
+  same program, so the permissions stay.
 - Running `install.sh` again (after moving the folder or updating DruidPad) may mean allowing DruidPad again.
 - Uninstall: drag DruidPad from `~/Applications` to the Bin, remove it from both Privacy lists, and delete
   `~/Library/Application Support/DruidPad`.
