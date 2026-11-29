@@ -41,6 +41,7 @@ DruidKitDB = {
       { ["id"] = "card:2:13", ["kind"] = "cardbtn", ["card"] = 2, ["item"] = 13, ["key"] = "SHIFT-NUMPADMINUS",
         ["label"] = "Target", ["r"] = { 0.0, 0.2, 0.3, 0.15 } },
       { ["id"] = "kit:DRUIDKIT_STEPS", ["kind"] = "kit", ["key"] = "ALT-N", ["label"] = "Steps + arrow" },
+      { ["id"] = "panel:status", ["kind"] = "panel", ["label"] = "Druid Kit status", ["r"] = { 0.7, 0.3, 0.27, 0.1 } },
       { ["id"] = "opt:heal", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD1", ["label"] = "Healer mode" },
       { ["id"] = "opt:reload", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD0", ["label"] = "Reload the UI",
         ["confirm"] = true },
@@ -52,7 +53,7 @@ DruidKitDB = {
 with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
     tmp.write(SAVE)
 pm = PadMap.load(tmp.name)
-check(len(pm.items) == 10 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
+check(len(pm.items) == 11 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
 
 # taps on a card: fractions of the card picture
 hit = pm.hit(2, (0.105 - 0.0) / 0.3, (0.31 - 0.2) / 0.15)
@@ -89,7 +90,13 @@ check(row[0]["label"] == "Healer mode" and row[0]["key"] == "Ctrl+Opt+Num1" and 
 rl = [t for r in opts["zones"]["center"] for t in r if t["id"] == "opt:reload"][0]
 check(rl["confirm"] and rl["ok"], "Reload asks for a second tap on the phone", rl)
 check(press_target(pm, {"id": "opt:heal"}).key == "ALT-CTRL-NUMPAD1", "an option is pressed by id")
-check(sprite_plan(pm, opts)[2] == [], "Options page: words only, no pictures to cut")
+check(opts["panel"] == {"id": "panel:status", "aspect": 4.32}, "Options: the status line, live, keeps its shape")
+check([p["id"] for p in sprite_plan(pm, opts)[2]] == ["panel:status"], "Options: only the status line is cut out")
+gone = PadMap.from_db({"pad": {"items": [{"id": "opt:heal", "kind": "opt", "key": "ALT-CTRL-NUMPAD1"}]}})
+nov = page_view(gone, layout, "options")
+check(
+    nov["panel"]["aspect"] == 0 and sprite_plan(gone, nov)[2] == [], "status line hidden: the phone says how to show it"
+)
 w, h, plan = sprite_plan(pm, party)
 card = [p for p in plan if p["id"] == "card:2"][0]
 check(card["dst"][2] == 520 and card["dst"][3] == 162 and h >= card["dst"][1] + 162, "card keeps its shape", card)

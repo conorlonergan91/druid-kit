@@ -53,7 +53,7 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk go` (`/dk goto`) | Open or close Go to. |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
 | `/dk party test\|on\|off\|size small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
-| `/dk pad keys` / `/dk pad save` / `/dk pad` | DruidPad (iPhone pad): bind the party pad keys (refused in combat, free keys only), note where every button is, status. See DruidPad. |
+| `/dk pad keys` / `/dk pad save` / `/dk pad` / `/dk pad status on\|off\|reset` | DruidPad (iPhone pad): bind the party and Options keys (refused in combat, free keys only), note where every button is, pad status, the status line (mode, gear set worn, party view, auto-Greed). See DruidPad. |
 | `/dk catchup [LEVEL\|NAME]` | Catch-up target: a level, a friend or guild member by name, or blank for your highest friend. |
 | `/dk tracker on\|off`, `/dk hud on\|off`, `/dk rest on\|off` | Show or hide the helper panels. |
 | `/dk unlock` / `/dk lock` | Show the helper panels and party preview so you can drag them / lock them again. |
@@ -454,6 +454,10 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   a click, such as a hidden ! or T, or P, C or R out of combat, or an empty spell button, targets that person,
   just as a click there does in game.
 - Two taps at once are sent one after the other, so their Shift/Ctrl/Alt never mix.
+- Status line (in game, top right; Shift+drag to move, `/dk pad status on|off|reset`): mode (HEALING / QUESTING
+  (bear)), whether you wear that mode's whole saved set ("! Gear: only 9 of 14 healing pieces on (you wear the
+  questing set)"), party view on/off, auto-Greed on/off, all in words, updated every second and on gear changes.
+  The phone's Options page shows it live at the top (a picture, like the buttons).
 - Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
   "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
   the fight (Druid Kit's own queue).

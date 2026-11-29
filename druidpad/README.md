@@ -22,7 +22,23 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
 - **Options:** Healer mode and Bear / quest mode (bars and that mode's gear), save the gear you wear as your healer
   or bear set, party view on / off / preview, auto-Greed on / off, and Reload. Reload and the two "save gear"
   buttons ask first: the button says "Tap again", and only the second tap within 3 seconds sends the key. Mode
-  changes in combat happen when the fight ends (Druid Kit queues them).
+  changes in combat happen when the fight ends (Druid Kit queues them). At the top, the page shows Druid Kit's
+  status line live from your screen (see below), so you can see what's on before and after a tap.
+
+## The status line (in game)
+
+A small panel (top right, under the minimap) says in words what Druid Kit is set to right now:
+
+```
+Mode: HEALING
+Gear: healing set on (all 14 pieces)
+Party view: on   ·   Auto-Greed: off
+```
+
+If you're not wearing your mode's whole set, the gear line starts with **!** and says how many pieces are on, and
+"(you wear the questing set)" when it's the other set. Alt+H (or Options > Healer / Bear mode) wears the right one.
+Shift+drag moves it. `/dk pad status off` hides it (the Options page then can't show it), `/dk pad status on`
+shows it, `/dk pad status reset` puts it back, and `/dk pad status` prints the three lines in chat.
 
 The top-right box says in words what happened: "Rejuvenation on card 2" (card 1 is you), "WoW not in front", "Mac not reachable".
 

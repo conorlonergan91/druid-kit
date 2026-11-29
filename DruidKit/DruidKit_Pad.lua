@@ -5,6 +5,7 @@
 --   /dk pad keys    bind the party pad keys (numpad keys a MacBook has no use for), out of combat, free keys only
 --   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
 --   /dk pad         status
+--   /dk pad status on|off|reset   the Druid Kit status line (mode, gear set worn, party view, auto-Greed)
 --
 -- Keys: one keypress = one click on one of your buttons = one spell. Nothing here casts by itself.
 -- Party keys: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on
@@ -31,8 +32,8 @@ local OPT_MOD = "ALT-CTRL-"
 local OPTIONS = {
   { "heal", "Healer mode", "/dk heal" },
   { "bear", "Bear / quest mode", "/dk bear" },
-  { "healset", "Save worn gear as healer set", "/dk healset", true },
-  { "bearset", "Save worn gear as bear set", "/dk bearset", true },
+  { "healset", "Save worn gear: healer set", "/dk healset", true },
+  { "bearset", "Save worn gear: bear set", "/dk bearset", true },
   { "partyon", "Party view on", "/dk party on" },
   { "partyoff", "Party view off", "/dk party off" },
   { "partytest", "Party preview on/off", "/dk party test" },
@@ -152,6 +153,117 @@ local function scheduleSync()   -- many events come at once (a form change fires
   syncSoon = true
   local function run() syncSoon = false; sync() end
   if C_Timer and C_Timer.After then C_Timer.After(0.5, run) else run() end
+end
+
+-- Status line ---------------------------------------------------------------------------
+-- A small panel that says in words what Druid Kit is set to right now: the mode, whether you wear that mode's
+-- gear set, the party view and auto-Greed. The phone's Options page shows it live (a picture, like the buttons).
+-- Shift+drag moves it; /dk pad status off hides it. A plain frame: safe to change and move in combat.
+local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+local MODE_WORD = { heal = "healing", quest = "questing" }
+local function itemID(link) return type(link) == "string" and link:match("item:(%d+)") or nil end
+
+-- how many pieces of a mode's saved set you wear now: have, total (nil = no set saved)
+local function setWorn(mode)
+  local set = DruidKitDB and DruidKitDB.gearSets and DruidKitDB.gearSets[mode]
+  if type(set) ~= "table" or not GetInventoryItemLink then return nil end
+  local have, total = 0, 0
+  for _, slot in ipairs(GEAR_SLOTS) do
+    local want = itemID(set[slot])
+    if want then
+      total = total + 1
+      if want == itemID(try(GetInventoryItemLink, "player", slot)) then have = have + 1 end
+    end
+  end
+  if total == 0 then return nil end
+  return have, total
+end
+
+-- the three lines, in words; ok = false when you're not wearing your mode's whole set
+function DruidKit_PadStatusLines()
+  local db = DruidKitDB or {}
+  local mode = db.barMode == "heal" and "heal" or "quest"
+  local l1 = "Mode: " .. (mode == "heal" and "HEALING" or "QUESTING (bear)")
+  local have, total = setWorn(mode)
+  local l2, ok
+  if not have then
+    l2, ok = ("! Gear: no %s set saved (/dk %s)"):format(MODE_WORD[mode], mode == "heal" and "healset" or "bearset"), false
+  elseif have == total then
+    l2, ok = ("Gear: %s set on (all %d pieces)"):format(MODE_WORD[mode], total), true
+  else
+    local oh, ot = setWorn(mode == "heal" and "quest" or "heal")
+    l2 = ("! Gear: only %d of %d %s pieces on"):format(have, total, MODE_WORD[mode])
+    if oh and oh == ot then l2 = l2 .. (" (you wear the %s set)"):format(mode == "heal" and "questing" or "healing") end
+    ok = false
+  end
+  local l3 = ("Party view: %s   \194\183   Auto-Greed: %s"):format(db.partyOn == false and "off" or "on",
+    db.autoRoll == true and "on" or "off")
+  return l1, l2, l3, ok
+end
+
+local statusFrame
+local function statusPos()
+  DruidKitDB = DruidKitDB or {}
+  DruidKitDB.padStatus = DruidKitDB.padStatus or {}
+  return DruidKitDB.padStatus
+end
+local function updateStatus()
+  if not (statusFrame and statusFrame:IsShown()) then return end
+  local l1, l2, l3, ok = DruidKit_PadStatusLines()
+  statusFrame.l1:SetText(l1); statusFrame.l2:SetText(l2); statusFrame.l3:SetText(l3)
+  if ok then statusFrame.l2:SetTextColor(1, 1, 1) else statusFrame.l2:SetTextColor(1, 0.49, 0.04) end   -- + the "!"
+end
+DruidKit_PadStatusUpdate = updateStatus
+
+local function line(f, size, y)
+  local t = f:CreateFontString(nil, "OVERLAY")
+  t:SetFont("Fonts\\FRIZQT__.TTF", size, "OUTLINE")
+  t:SetPoint("TOPLEFT", 12, y); t:SetPoint("RIGHT", -10, 0); t:SetJustifyH("LEFT")
+  return t
+end
+local function buildStatus()
+  local f = CreateFrame("Frame", "DruidKitStatus", UIParent, "BackdropTemplate")
+  f:SetSize(340, 80); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
+  local pos = statusPos()
+  if pos.point then f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
+  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -235) end
+  if DruidKitStyle and DruidKitStyle.druidPanel then pcall(DruidKitStyle.druidPanel, f, 28) end   -- Druid Kit's look
+  f.l1 = line(f, 16, -8); f.l1:SetPoint("TOPLEFT", 32, -8); f.l1:SetTextColor(0.85, 0.68, 0.3)   -- beside the crest
+  f.l2 = line(f, 14, -34)
+  f.l3 = line(f, 13, -56); f.l3:SetTextColor(0.79, 0.82, 0.77)
+  f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(s) if IsShiftKeyDown and IsShiftKeyDown() then s:StartMoving() end end)
+  f:SetScript("OnDragStop", function(s)
+    s:StopMovingOrSizing()
+    local point, _, _, x, y = s:GetPoint(1)
+    local p = statusPos(); p.point, p.x, p.y = point, x, y
+  end)
+  f:SetScript("OnEnter", function(s)
+    GameTooltip:SetOwner(s, "ANCHOR_LEFT")
+    GameTooltip:AddLine("Druid Kit status", 1, 1, 1)
+    GameTooltip:AddLine("Alt+H switches healing / questing mode and wears that set.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Shift+drag to move. /dk pad status off to hide.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  if statusPos().hidden then f:Hide() end
+  statusFrame = f
+  if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, updateStatus) end   -- mode and gear change by many routes
+  updateStatus()
+end
+
+local function statusCommand(arg)
+  local p = statusPos()
+  if arg == "off" then p.hidden = true; if statusFrame then statusFrame:Hide() end; say("status line hidden. /dk pad status on to show it.")
+  elseif arg == "on" then p.hidden = nil; if statusFrame then statusFrame:Show(); updateStatus() end; say("status line on (Shift+drag to move).")
+  elseif arg == "reset" then
+    p.point, p.x, p.y = nil, nil, nil
+    if statusFrame then statusFrame:ClearAllPoints(); statusFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -235) end
+    say("status line back in its place.")
+  else
+    local l1, l2, l3 = DruidKit_PadStatusLines()
+    say(l1 .. ". " .. l2 .. ". " .. l3 .. ".")
+  end
 end
 
 -- Keys ----------------------------------------------------------------------------------
@@ -274,6 +386,8 @@ local function export()
       end
     end
   end
+  local sr = shown(statusFrame) and rect(statusFrame)
+  if sr then add({ id = "panel:status", kind = "panel", label = "Druid Kit status", r = sr }) end
   for n, o in ipairs(OPTIONS) do
     local key = GetBindingKey and GetBindingKey(optBinding(n))
     add({ id = "opt:" .. o[1], kind = "opt", key = key, label = o[2], confirm = o[4] or nil })
@@ -301,6 +415,7 @@ DruidKit_PadExport = export
 function DruidKit_PadCommand(arg)
   local a = ((arg or ""):match("^(%S*)") or ""):lower()
   if a == "keys" then bindKeys()
+  elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
     local n = export()
     say(("pad map: %d buttons noted. Type /reload to write it for the phone."):format(n))
@@ -311,7 +426,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys and %d of %d option keys set, pad map %s."):format(have, CARDS * TARGET,
       opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party keys) · /dk pad save (note button places, then /reload)")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset")
   end
 end
 
@@ -328,15 +443,19 @@ end
 -- Events ----------------------------------------------------------------------------------
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
-                     "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED" }) do
+                     "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED",
+                     "PLAYER_EQUIPMENT_CHANGED" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_LOGIN" then
     local ok, err = pcall(build)
     if not ok then say("DruidPad keys failed to load: " .. tostring(err)) end
+    ok, err = pcall(buildStatus)
+    if not ok then say("status line failed to load: " .. tostring(err)) end
     return
   end
+  if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end
   if e == "PLAYER_LOGOUT" then pcall(export) return end   -- also runs on /reload: the map is always fresh
   if e == "PLAYER_REGEN_DISABLED" then sync() return end   -- last moment before combat: P, C and R now take clicks
   if e == "PLAYER_REGEN_ENABLED" and not syncPending then return end

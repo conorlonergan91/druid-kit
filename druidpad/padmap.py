@@ -87,7 +87,7 @@ def find_saved(roots: list[str] | None = None) -> str | None:
 @dataclass
 class Item:
     id: str
-    kind: str  # bar, card, cardbtn, kit, opt
+    kind: str  # bar, card, cardbtn, kit, opt, panel
     key: str | None = None
     label: str | None = None
     r: tuple[float, float, float, float] | None = None  # x, y, w, h as screen fractions, top-left origin
@@ -226,6 +226,12 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
             for c in pm.cards()
             if c.r[2] > 0 and c.r[3] > 0
         ]
+    pid = spec.get("panel")  # a Druid Kit panel shown live on this page (Options: the status line)
+    panel = pm.items.get(pid) if pid else None
+    if panel and panel.r and panel.r[2] > 0 and panel.r[3] > 0:
+        out["panel"] = {"id": pid, "aspect": _aspect(pm, panel.r)}
+    elif pid:
+        out["panel"] = {"id": pid, "aspect": 0}  # not on screen at the last /reload: the phone says so
     if out["kind"] == "kit":
         kit = [i for i in pm.items.values() if i.kind == "kit"]
         order = layout.get("kit_order", [])
@@ -256,6 +262,11 @@ def sprite_plan(pm: PadMap, view: dict, tile_px: int = 112, card_w: int = 520) -
         x += tile_px
         row_h = max(row_h, tile_px)
     y += row_h
+    panel = view.get("panel")
+    if panel and panel.get("aspect"):
+        h = int(round(card_w / panel["aspect"]))
+        plan.append({"id": panel["id"], "src": pm.items[panel["id"]].r, "dst": (0, y, card_w, h)})
+        y += h
     for c in view.get("cards", []):
         h = int(round(card_w / c["aspect"]))
         plan.append({"id": f"card:{c['card']}", "src": pm.items[f"card:{c['card']}"].r, "dst": (0, y, card_w, h)})

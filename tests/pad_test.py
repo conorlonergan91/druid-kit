@@ -151,6 +151,23 @@ check(o == ["ALT-CTRL-NUMPAD0", "Reload the UI", "true", "nil"], "Options saved 
 check(r[14:16] == ["Maul", "Rake"], "Bear (97-108) and Cat (73-84) bars saved too, so the phone follows forms", r)
 
 L.execute(r"""
+local function link(id) return "|cffffffff|Hitem:" .. id .. "::::|h[x]|h|r" end
+DruidKitDB.barMode="heal"; DruidKitDB.gearSets={ heal={ [1]=link(1), [5]=link(5) }, quest={ [1]=link(101), [5]=link(105) } }
+WORN={ [1]=link(101), [5]=link(105) }
+GetInventoryItemLink=function(_, slot) return WORN[slot] end
+local a,b,c,ok=DruidKit_PadStatusLines(); st1={a,b,tostring(ok)}
+WORN={ [1]=link(1), [5]=link(5) }
+a,b,c,ok=DruidKit_PadStatusLines(); st2={b,tostring(ok),c}
+""")
+s1 = list(L.globals().st1.values())
+check(
+    s1 == ["Mode: HEALING", "! Gear: only 0 of 2 healing pieces on (you wear the questing set)", "false"], "status", s1
+)
+s2 = list(L.globals().st2.values())
+check(s2[0] == "Gear: healing set on (all 2 pieces)" and s2[1] == "true", "status: the mode's whole set is on", s2)
+check("Party view: on" in s2[2] and "Auto-Greed: off" in s2[2], "status: party view and auto-Greed in words", s2)
+
+L.execute(r"""
 c2.IsVisible=function() return false end
 DruidKit_PadExport()
 local k=0 for _,t in ipairs(DruidKitDB.pad.items) do if t.kind=="card" or t.kind=="cardbtn" then k=k+1 end end

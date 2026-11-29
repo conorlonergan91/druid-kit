@@ -114,6 +114,7 @@
     "options": {
       "title": "Options",
       "kind": "options",
+      "panel": "panel:status",
       "zones": {
         "center": [
           [
