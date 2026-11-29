@@ -113,7 +113,8 @@ check(L.eval("#SETS") == 0 and "combat" in " ".join(L.globals().printed.values()
 L.execute("printed={}; SlashCmdList.DRUIDKIT('pad keys')")
 out = " ".join(L.globals().printed.values())
 print(out)
-check(L.eval("#SETS") == 94, "64 of 65 party keys (one taken) + 20 pet keys + 10 option keys", L.eval("#SETS"))
+check(L.eval("#SETS") == 101, "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step keys", L.eval("#SETS"))
+check(L.eval("BIND['CLICK DruidKitPadStep_done:LeftButton']") == "ALT-CTRL-SHIFT-NUMPAD9", "Steps: Done key")
 check(L.eval("BIND['CLICK DruidKitPadPet2_4:LeftButton']") == "ALT-SHIFT-NUMPAD8", "pet 2's Rejuvenation key")
 check(L.eval("DruidKitPadPet2_4.attrs.spell") == "Rejuvenation", "pet proxy copies the pet's Rejuvenation button")
 check(L.eval("DruidKitPadPet2_1.attrs.type") == "target", "pet proxy 1 targets the pet")
@@ -195,4 +196,7 @@ L.execute("GetActionBarPage=function() return 1 end; BONUS=0; GetBonusBarOffset=
 slots = [L.execute(f"BONUS={b}; return DruidKit_PadMainSlot(3)") for b in (0, 1, 2, 3)]
 check(slots == [3, 75, 87, 99], "main bar key 3: caster 3, Cat 75, Prowl 87, Bear 99", slots)
 check(L.eval("DruidKitPhoneBar ~= nil"), "the phone bar exists (it shows only while Blizzard's bars are hidden)")
+# phone corner: status line (and steps window) stacked and shrunk in one block; off gives them back
+L.execute("DruidKit_PadCornerLayout()")
+check(L.eval("DruidKitPhoneCorner ~= nil"), "the phone corner exists")
 done("pad_test")

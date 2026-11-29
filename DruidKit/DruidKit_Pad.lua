@@ -6,6 +6,7 @@
 --   /dk pad save    note where every button is now (written to disk at the next /reload or logout)
 --   /dk pad         status
 --   /dk pad status on|off|reset   the Druid Kit status line (mode, gear set worn, party view, auto-Greed)
+--   /dk pad corner on|off|reset   phone bar, status line and steps window in one small block (on by default)
 --   /dk pad bar on|off|reset      the phone bar (a copy of your bars for the phone while the Gamepad UI hides them)
 --   /dk pad gamepad [off]         how to turn on WoW Forever's controller interface; off = remove old DruidPad pad bindings
 --
@@ -15,6 +16,7 @@
 --   . Thorns (T), + Revive/Rebirth (R), - target that person.
 -- Pet keys: Opt+Shift + Numpad, then Ctrl+Opt+Shift + Numpad 1-7 (target the pet, its three heals).
 -- Options keys (the phone's Options page): Ctrl+Opt (CTRL-ALT) + Numpad 1-0, one Druid Kit command each (OPTIONS).
+-- Steps keys (the phone's Steps page): Ctrl+Opt+Shift + Numpad 8 9 0 . + - / (Back, Done, Skip, Prev, Now, Next, Go).
 -- Taint: keys change only on /dk pad keys, out of combat, never at login, and end with the reload popup.
 -- Proxy buttons copy the card buttons' attributes out of combat; in combat they keep the last copy (the cards
 -- can't change in combat either). A spot the game wouldn't click (hidden fix, empty spell button) targets instead.
@@ -52,6 +54,21 @@ local function optBinding(n) return "CLICK " .. optName(n) .. ":LeftButton" end
 local function optKey(n) return OPT_MOD .. KEYS[n] end
 DruidKit_PadOptions = OPTIONS
 
+-- The phone's Steps page: the steps window's buttons, one key each (Ctrl+Opt+Shift + Numpad 8 9 0 . + - /).
+local STEP_KEYS = { "NUMPAD8", "NUMPAD9", "NUMPAD0", "NUMPADDECIMAL", "NUMPADPLUS", "NUMPADMINUS", "NUMPADDIVIDE" }
+local STEP_BUTTONS = {
+  { "back", "Back", function() if DruidKit_StepBack then DruidKit_StepBack() end end },
+  { "done", "Done", function() if DruidKit_StepDone then DruidKit_StepDone() end end },
+  { "skip", "Skip", function() if DruidKit_StepSkip then DruidKit_StepSkip() end end },
+  { "prev", "< Prev", function() if DruidKit_StepView then DruidKit_StepView(-1) end end },
+  { "now", "Now", function() if DruidKit_StepView then DruidKit_StepView(0) end end },
+  { "next", "Next >", function() if DruidKit_StepView then DruidKit_StepView(1) end end },
+  { "go", "Go", function() if DruidKit_StepGo then DruidKit_StepGo() end end },
+}
+local function stepName(n) return "DruidKitPadStep_" .. STEP_BUTTONS[n][1] end
+local function stepBinding(n) return "CLICK " .. stepName(n) .. ":LeftButton" end
+local function stepKey(n) return "ALT-CTRL-SHIFT-" .. STEP_KEYS[n] end
+DruidKit_PadStepKey = stepKey
 -- Blizzard bars the phone mirrors: button name prefix, binding prefix, count, kind
 local BARS = {
   { "ActionButton", "ACTIONBUTTON", 12 },
@@ -344,6 +361,7 @@ local function bindKeys()
     for k = 1, PET_ITEMS do bindOne(petKey(i, k), petBinding(i, k), petProxyName(i, k)) end
   end
   for n = 1, #OPTIONS do bindOne(optKey(n), optBinding(n), optName(n)) end
+  for n = 1, #STEP_BUTTONS do bindOne(stepKey(n), stepBinding(n), stepName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
   if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
@@ -564,6 +582,95 @@ local function barCommand(arg)
 end
 
 
+-- Phone corner ------------------------------------------------------------------------
+-- Everything the phone needs from the laptop screen in one small block: the phone bar (only while the Gamepad UI
+-- hides Blizzard's bars), the status line and the steps window, shrunk and stacked in one corner. The phone shows
+-- them big. Shift+drag the phone bar or the status line to move the block; /dk pad corner off gives every panel its
+-- own place and size back.
+local CORNER_SCALE = 0.7
+local corner
+local function cornerSettings()
+  DruidKitDB = DruidKitDB or {}
+  DruidKitDB.padCorner = DruidKitDB.padCorner or {}
+  return DruidKitDB.padCorner
+end
+local function cornerOn() return not cornerSettings().off end
+local function cornerHome(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -130) end
+
+local stepsTaken = false
+local function cornerLayout()
+  if not corner then return end
+  local steps = _G.DruidKitSteps
+  if not cornerOn() then
+    if stepsTaken and steps then   -- give the steps window its own place and size back
+      stepsTaken = false
+      steps:SetScale(1)
+      if DruidKitPos and DruidKitPos.place then pcall(DruidKitPos.place, steps, "steps") end
+    end
+    return
+  end
+  local below = corner   -- stack: phone bar, status line, steps window (whichever are showing)
+  local function stack(f)
+    if not (f and f:IsShown()) then return end
+    if f:GetScale() ~= CORNER_SCALE then f:SetScale(CORNER_SCALE) end
+    local _, rel = f:GetPoint(1)
+    if rel ~= below or f:GetNumPoints() ~= 1 then
+      f:ClearAllPoints()
+      if below == corner then f:SetPoint("TOPLEFT", corner, "TOPLEFT", 0, 0)
+      else f:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -4) end
+    end
+    below = f
+  end
+  stack(phoneBar)
+  stack(statusFrame)
+  if steps then stepsTaken = true; stack(steps) end
+end
+DruidKit_PadCornerLayout = cornerLayout
+
+local function buildCorner()
+  local f = CreateFrame("Frame", "DruidKitPhoneCorner", UIParent)
+  f:SetSize(1, 1); f:SetMovable(true); f:SetClampedToScreen(true)
+  local pos = cornerSettings()
+  if pos.point then f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0) else cornerHome(f) end
+  corner = f
+  -- Shift+drag the phone bar or the status line: the whole block moves
+  local function grab(panel)
+    if not panel then return end
+    panel:SetScript("OnDragStart", function(s)
+      if not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+      if cornerOn() then corner:StartMoving() else s:StartMoving() end
+    end)
+    local stop = panel:GetScript("OnDragStop")
+    panel:SetScript("OnDragStop", function(s)
+      if cornerOn() then
+        corner:StopMovingOrSizing()
+        local point, _, _, x, y = corner:GetPoint(1)
+        local p = cornerSettings(); p.point, p.x, p.y = point, x, y
+      elseif stop then stop(s) end
+    end)
+  end
+  grab(phoneBar); grab(statusFrame)
+  if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, cornerLayout) end   -- panels come and go
+  cornerLayout()
+end
+
+local function cornerCommand(arg)
+  local p = cornerSettings()
+  if arg == "off" then p.off = true; cornerLayout(); say("phone corner off: the panels have their own places again. /reload so the phone finds them.")
+  elseif arg == "on" then p.off = nil; cornerLayout(); say("phone corner on: phone bar, status line and steps in one small block (Shift+drag to move). /reload so the phone finds them.")
+  elseif arg == "reset" then p.point, p.x, p.y = nil, nil, nil; if corner then cornerHome(corner) end; cornerLayout(); say("phone corner back top left. /reload so the phone finds it.")
+  else say("phone corner " .. (cornerOn() and "on" or "off") .. ". /dk pad corner on|off|reset") end
+end
+
+local function buildStepButtons()   -- plain buttons (not secure): the steps window is Druid Kit's own, not protected
+  for n, b in ipairs(STEP_BUTTONS) do
+    local f = CreateFrame("Button", stepName(n), UIParent)
+    f:Hide(); f:RegisterForClicks("AnyUp")
+    f:SetScript("OnClick", function() pcall(b[3]) end)
+  end
+end
+
+
 local function export()
   DruidKitDB = DruidKitDB or {}
   local items = {}
@@ -638,6 +745,12 @@ local function export()
   end
   local sr = shown(statusFrame) and rect(statusFrame)
   if sr then add({ id = "panel:status", kind = "panel", label = "Druid Kit status", r = sr }) end
+  local steps = _G.DruidKitSteps
+  local tr = shown(steps) and rect(steps)
+  if tr then add({ id = "panel:steps", kind = "panel", label = "Steps", r = tr }) end
+  for n, b in ipairs(STEP_BUTTONS) do
+    add({ id = "opt:step_" .. b[1], kind = "opt", key = GetBindingKey and GetBindingKey(stepBinding(n)), label = b[2] })
+  end
   for n, o in ipairs(OPTIONS) do
     local key = GetBindingKey and GetBindingKey(optBinding(n))
     add({ id = "opt:" .. o[1], kind = "opt", key = key, label = o[2], confirm = o[4] or nil })
@@ -667,6 +780,7 @@ function DruidKit_PadCommand(arg)
   if a == "keys" then bindKeys()
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "bar" then barCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
+  elseif a == "corner" then cornerCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
     local n = export()
@@ -680,7 +794,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys, %d of %d pet keys and %d of %d option keys set, pad map %s."):format(have,
       CARDS * TARGET, pets, CARDS * PET_ITEMS, opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad bar on|off|reset · /dk pad gamepad (controller help)")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad corner on|off|reset · /dk pad bar on|off|reset · /dk pad gamepad (controller help)")
   end
 end
 
@@ -709,6 +823,10 @@ ev:SetScript("OnEvent", function(_, e)
     if not ok then say("status line failed to load: " .. tostring(err)) end
     ok, err = pcall(buildPhoneBar)
     if not ok then say("phone bar failed to load: " .. tostring(err)) end
+    ok, err = pcall(buildStepButtons)
+    if not ok then say("step keys failed to load: " .. tostring(err)) end
+    ok, err = pcall(buildCorner)
+    if not ok then say("phone corner failed to load: " .. tostring(err)) end
     return
   end
   if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end

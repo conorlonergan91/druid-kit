@@ -177,10 +177,13 @@ function render() {
     if (view.panel) {   // Options: Druid Kit's status line, live from the screen, above the buttons
       const col = el("div"); col.id = "optcol"; body.appendChild(col); host = col;
       const p = el("div", "panel"); p.dataset.panel = view.panel.id;
+      p.style.flex = "0 0 " + Math.round((view.panel.height || 0.3) * 100) + "%";
       p.appendChild(el("canvas"));
+      const what = view.panel.id === "panel:steps" ? "The steps window" : "Druid Kit's status line";
       p.appendChild(el("div", "nopic", view.panel.aspect
-        ? "Druid Kit status shows here live once DruidPad has pictures (Screen Recording)."
-        : "Druid Kit status line not on screen at the last /reload: /dk pad status on, then /reload."));
+        ? what + " shows here live once DruidPad has pictures (Screen Recording)."
+        : what + " wasn't on screen at the last /reload: " + (view.panel.id === "panel:steps"
+          ? "Alt+N shows it" : "/dk pad status on") + ", then /reload."));
       col.appendChild(p);
     }
     const z = view.zones, rows = Math.max((z.left || []).length, (z.right || []).length, (z.center || []).length, 1);

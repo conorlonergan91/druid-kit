@@ -466,6 +466,11 @@ on|off|test`, `/dk autoroll on|off`, `/reload`).
   cast), Druid Kit shows a display-only copy (main bar by form page, Shift row slots 61-72, bottom-right 49-60, forms
   with a white frame on the active one; cooldowns, range, mana) and the save points the phone's bar tiles at it.
   Hides itself when ActionButton1 is visible again. No clicks, no secure frames.
+- Phone corner (`/dk pad corner on|off|reset`, on by default): the phone bar (when shown), the status line and the
+  steps window stacked top left at 70% scale; Shift+drag the phone bar or status line moves the block; off puts
+  the steps window back with DruidKitPos and scale 1. Steps page on the phone: the steps window live (two thirds of
+  the page) and its buttons as keys: Back, Done, Skip, < Prev, Now, Next >, Go (Ctrl+Opt+Shift + Numpad 8 9 0 . + -
+  /), plain buttons calling DruidKit_StepBack/Done/Skip/View/Go.
 - Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
   "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
   the fight (Druid Kit's own queue).

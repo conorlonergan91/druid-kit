@@ -224,10 +224,11 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         out["cards"] = [party_row(pm, c) for c in pm.cards() if c.r[2] > 0 and c.r[3] > 0]
     pid = spec.get("panel")  # a Druid Kit panel shown live on this page (Options: the status line)
     panel = pm.items.get(pid) if pid else None
+    height = float(spec.get("panelHeight", 0.3))  # share of the page the panel takes (Steps: most of it)
     if panel and panel.r and panel.r[2] > 0 and panel.r[3] > 0:
-        out["panel"] = {"id": pid, "aspect": _aspect(pm, panel.r)}
-    elif pid:
-        out["panel"] = {"id": pid, "aspect": 0}  # not on screen at the last /reload: the phone says so
+        out["panel"] = {"id": pid, "aspect": _aspect(pm, panel.r), "height": height, "label": panel.label or ""}
+    elif pid:  # not on screen at the last /reload: the phone says so
+        out["panel"] = {"id": pid, "aspect": 0, "height": height, "label": "Steps" if pid == "panel:steps" else ""}
     if out["kind"] == "kit":
         kit = [i for i in pm.items.values() if i.kind == "kit"]
         order = layout.get("kit_order", [])

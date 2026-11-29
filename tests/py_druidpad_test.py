@@ -47,6 +47,9 @@ DruidKitDB = {
         ["label"] = "Rejuvenation", ["r"] = { 0.29, 0.352, 0.01, 0.013 } },
       { ["id"] = "kit:DRUIDKIT_STEPS", ["kind"] = "kit", ["key"] = "ALT-N", ["label"] = "Steps + arrow" },
       { ["id"] = "panel:status", ["kind"] = "panel", ["label"] = "Druid Kit status", ["r"] = { 0.7, 0.3, 0.27, 0.1 } },
+      { ["id"] = "panel:steps", ["kind"] = "panel", ["label"] = "Steps", ["r"] = { 0.7, 0.7, 0.23, 0.2 } },
+      { ["id"] = "opt:step_back", ["kind"] = "opt", ["key"] = "ALT-CTRL-SHIFT-NUMPAD8", ["label"] = "Back" },
+      { ["id"] = "opt:step_done", ["kind"] = "opt", ["key"] = "ALT-CTRL-SHIFT-NUMPAD9", ["label"] = "Done" },
       { ["id"] = "opt:heal", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD1", ["label"] = "Healer mode" },
       { ["id"] = "opt:reload", ["kind"] = "opt", ["key"] = "ALT-CTRL-NUMPAD0", ["label"] = "Reload the UI",
         ["confirm"] = true },
@@ -58,7 +61,7 @@ DruidKitDB = {
 with tempfile.NamedTemporaryFile("w", suffix=".lua", delete=False) as tmp:
     tmp.write(SAVE)
 pm = PadMap.load(tmp.name)
-check(len(pm.items) == 14 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
+check(len(pm.items) == 17 and pm.aspect == 1.6 and pm.labels[2] == "Wrath", "save read", len(pm.items))
 
 # taps on a card: fractions of the card picture
 hit = pm.hit(2, (0.105 - 0.0) / 0.3, (0.31 - 0.2) / 0.15)
@@ -100,7 +103,17 @@ check(row[0]["label"] == "Healer mode" and row[0]["key"] == "Ctrl+Opt+Num1" and 
 rl = [t for r in opts["zones"]["center"] for t in r if t["id"] == "opt:reload"][0]
 check(rl["confirm"] and rl["ok"], "Reload asks for a second tap on the phone", rl)
 check(press_target(pm, {"id": "opt:heal"}).key == "ALT-CTRL-NUMPAD1", "an option is pressed by id")
-check(opts["panel"] == {"id": "panel:status", "aspect": 4.32}, "Options: the status line, live, keeps its shape")
+check(opts["panel"]["id"] == "panel:status" and opts["panel"]["aspect"] == 4.32, "Options: status line keeps its shape")
+check(opts["panel"]["height"] == 0.3, "Options: the status line takes a third of the page", opts["panel"])
+st = page_view(pm, layout, "steps")
+check(
+    st["panel"]["id"] == "panel:steps" and st["panel"]["height"] == 0.66,
+    "Steps page: the steps window, big",
+    st["panel"],
+)
+srow = [t["id"] for r in st["zones"]["center"] for t in r]
+check(srow[:3] == ["opt:step_back", "opt:step_done", "opt:step_skip"], "Steps page: Back, Done, Skip first", srow)
+check(press_target(pm, {"id": "opt:step_done"}).key == "ALT-CTRL-SHIFT-NUMPAD9", "Done is pressed by its key")
 check([p["id"] for p in sprite_plan(pm, opts)[2]] == ["panel:status"], "Options: only the status line is cut out")
 gone = PadMap.from_db({"pad": {"items": [{"id": "opt:heal", "kind": "opt", "key": "ALT-CTRL-NUMPAD1"}]}})
 nov = page_view(gone, layout, "options")
@@ -147,7 +160,9 @@ r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
 v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
 check(
-    [p["id"] for p in v["pages"]] == ["fight", "party", "utility", "kit", "options"], "pages for the tabs", v["pages"]
+    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "utility", "kit", "options"],
+    "pages for the tabs",
+    v["pages"],
 )
 fr = urllib.request.urlopen(base + "/frame.jpg?t=tok&page=fight")
 check(fr.status == 204 and fr.headers.get("X-Why"), "no picture: says why, the phone shows names and keys")

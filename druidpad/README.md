@@ -19,6 +19,8 @@ live: the same icons, cooldown sweeps, range and mana colouring. Tapping one pre
   P / C / ! / T / R on the portrait for the fixes, or anywhere else on the card to target them. A hunter's or
   warlock's pet gets its own row just under them, almost as big: tap the pet's bar to target it, or its
   Rejuvenation / Regrowth / Healing Touch tiles to heal it.
+- **Steps:** Druid Kit's steps window, big and live, with big Back / Done / Skip and < Prev / Now / Next > / Go
+  buttons under it (the same as the window's own buttons).
 - **Utility:** the Shift row (Mark of the Wild, Thorns, food, hearthstone, herbs, potion, Revive, Moonglade) and forms.
 - **Kit:** Druid Kit's windows and modes (steps, heal/quest mode, autorun, bag check, Go to, guide).
 - **Options:** Healer mode and Bear / quest mode (bars and that mode's gear), save the gear you wear as your healer
@@ -113,12 +115,18 @@ moving, the camera, talking to NPCs, looting, bags, merchants, trainers, quest w
 3. Its buttons are fixed. Forever's own button prompts on screen show what each one does in a window. Leave the
    controller's own action bars empty (Edit Mode's Compact Action Bar keeps them small), since spells come from
    the phone.
-4. The Gamepad UI hides Blizzard's action bars, but their keys still cast, so the phone keeps working. For its
+4. **Phone corner.** Everything the phone copies from your screen sits in one small block, top left (on by default):
+   the phone bar, Druid Kit's status line and the steps window, stacked and shrunk to 70%. The phone shows them
+   big. Shift+drag the phone bar or the status line to move the block (then `/reload` so the phone finds it);
+   `/dk pad corner off` gives each panel its own place and size back. Hiding them completely isn't possible: the
+   phone only sees what's on the screen. Other Druid Kit panels you can hide or move yourself: `/dk tracker off`
+   (catch-up), `/dk hud off` (the battle-ready bar; `/dk unlock` to drag it, `/dk lock` after).
+5. The Gamepad UI hides Blizzard's action bars, but their keys still cast, so the phone keeps working. For its
    pictures, Druid Kit then shows a slim **phone bar** (top left): your main bar (it follows Bear, Cat and Prowl),
    the Shift row, the bottom-right bar and your forms, with cooldowns, range and mana. It's only a picture for the
    phone (no clicks) and hides by itself when Blizzard's bars are back. Shift+drag moves it (then `/reload` so the
    phone finds it again); `/dk pad bar off` hides it (the phone then shows names only).
-5. Typing (chat, whispers, names) still needs a keyboard.
+6. Typing (chat, whispers, names) still needs a keyboard.
 
 Druid Kit's own windows (bag check, steps, guide) aren't controller windows: use the phone's Kit and Options pages
 for those. `/dk pad gamepad` prints these steps in game.

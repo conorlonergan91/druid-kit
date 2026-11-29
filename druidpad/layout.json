@@ -57,6 +57,27 @@
       "kind": "party",
       "zones": {}
     },
+    "steps": {
+      "title": "Steps",
+      "kind": "options",
+      "panel": "panel:steps",
+      "panelHeight": 0.66,
+      "zones": {
+        "center": [
+          [
+            "opt:step_back",
+            "opt:step_done",
+            "opt:step_skip"
+          ],
+          [
+            "opt:step_prev",
+            "opt:step_now",
+            "opt:step_next",
+            "opt:step_go"
+          ]
+        ]
+      }
+    },
     "utility": {
       "title": "Utility",
       "zones": {
