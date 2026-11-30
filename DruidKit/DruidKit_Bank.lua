@@ -182,6 +182,15 @@ local function classify()
         end
         local subID = select(13, API.getInfo(link))
         local isHerb = classID == 7 and subID == 9
+        -- Player, 30 Nov: "loads of herbs but no recipes that help me level, same with cooking": trade goods
+        -- (herbs, meat, ore...) go to the bank even if a recipe of yours uses them. Cloth stays (bandages).
+        -- On with /dk bank mats on (off goes back to keeping what your recipes use).
+        if name and not isQuest and classID == 7 and subID ~= 5 and q ~= 0 and DruidKitDB.bankMats == true then
+          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
+            why = isHerb and "herb: banked while you level (/dk bank mats off keeps them)"
+              or "trade goods: banked while you level (/dk bank mats off keeps them)" })
+          name = nil
+        end
         if name and not isQuest and (classID == 7 or classID == 5) and q ~= 0 and haveReagentData()
            and not usedFor(name) and (not isHerb or haveAlchemy()) and not (DruidKit_CookKeep and DruidKit_CookKeep(name)) then
           table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
@@ -220,6 +229,12 @@ local function classify()
     end
   end
   return deposit, take, freeBags
+end
+-- What the bank check would store, for the bag check to show anywhere (not only at a banker).
+DruidKit_BankPlan = function()
+  if not API then return {} end
+  local ok, deposit = pcall(classify)
+  return ok and deposit or {}
 end
 
 -- Panel --------------------------------------------------------------------------------------
@@ -320,6 +335,14 @@ end)
 do
   local prev = DruidKit_HelperCommand
   DruidKit_HelperCommand = function(cmd, rest)
+    if cmd == "bank" and (rest or ""):lower():match("^mats") then
+      local off = (rest or ""):lower():find("off")
+      DruidKitDB.bankMats = not off
+      print("|cff7fd35bDruid Kit:|r trade goods (herbs, meat, ore) " .. (off
+        and "stay in your bags when a recipe of yours uses them." or "go to the bank while you level. /dk bank mats off to keep them."))
+      if refresh then pcall(refresh) end
+      return true
+    end
     if cmd == "pack" then
       rest = (rest or ""):lower()
       DruidKitDB.packDungeon = not (rest == "off")

@@ -953,6 +953,23 @@ refresh = function()
     end
   end
 
+  -- What the bank check would store, shown here too, so you know before you reach a banker.
+  if DruidKit_BankPlan then
+    local seen, banked = {}, {}
+    for _, e in ipairs(r.bank) do seen[e.link] = true end
+    for _, d in ipairs(DruidKit_BankPlan()) do
+      banked[d.link] = true
+      if not seen[d.link] then
+        seen[d.link] = true
+        local name = getInfo(d.link)
+        table.insert(r.bank, { link = d.link, icon = d.icon, name = (name or "?") .. ((d.count or 1) > 1 and ("  |cffffffffx" .. d.count .. "|r") or ""), why = d.why })
+      end
+    end
+    local cook = {}
+    for _, e in ipairs(r.cook) do if not banked[e.link] then table.insert(cook, e) end end
+    r.cook = cook
+  end
+
   if #r.cook > 0 then
     S.header(panel, "Cooking ingredients you're keeping", "Interface\\Icons\\INV_Misc_Food_15", #r.cook)
     for _, e in ipairs(r.cook) do
@@ -962,7 +979,7 @@ refresh = function()
 
   if #r.bank > 0 then
     S.header(panel, "Bank these (not needed yet)", "Interface\\Icons\\INV_Box_02", #r.bank)
-    S.note(panel, "Keep them, but they don't need a bag slot now. Bank check stores them at any banker.")
+    S.note(panel, "Keep them, but they don't need a bag slot now. At any banker (Stormwind, Ironforge, Darnassus) the bank check stores them in one click.")
     for _, e in ipairs(r.bank) do
       S.item(panel, e.link, e.icon, qualityOf(e.link), e.name, (e.why:gsub("^%l", string.upper)))
     end

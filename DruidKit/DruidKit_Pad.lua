@@ -1116,7 +1116,23 @@ function DruidKit_PadDpad()
       end
     end
   end
-  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink. "
+  -- ZR + X (the top face button): Druid Kit's bag check, as a macro (the Gamepad UI's radial menu can't take addon entries)
+  do
+    local b = _G[GP .. "RightCenteredAnchorRightBarActionButton6"]
+    local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
+    local slot = (type(a) == "number" and a > 0) and a or 198
+    local MNAME = "DK Bags"
+    if GetMacroIndexByName and CreateMacro and PickupMacro then
+      if (try(GetMacroIndexByName, MNAME) or 0) == 0 then try(CreateMacro, MNAME, "INV_Misc_Bag_08", "/dk bags", nil) end
+      if (try(GetMacroIndexByName, MNAME) or 0) > 0 and not try(HasAction, slot) then
+        if ClearCursor then ClearCursor() end
+        try(PickupMacro, MNAME)
+        if cursorHas() then PlaceAction(slot); done[#done + 1] = "bag check (ZR + X)" end
+        if ClearCursor then ClearCursor() end
+      end
+    end
+  end
+  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check. "
     .. "Placed %d%s."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
   if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
   if #missing > 0 then say("not placed (none known or in your bags): " .. table.concat(missing, ", ") .. ". /dk pad dpad again once you have them.") end

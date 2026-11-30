@@ -350,6 +350,10 @@ local function bagLine()
   if free > BAGS_LOW then return nil end
   local v, d = nearestVendor()
   local head = free == 0 and "BAGS FULL." or ("BAGS: " .. free .. " free.")
+  local ok, plan = pcall(function() return DruidKit_BankPlan and DruidKit_BankPlan() or {} end)
+  if ok and #plan > 0 then   -- the bank frees more than a vendor: say so first
+    head = head .. (" %d stack%s can go to the bank (Bags button: the list)."):format(#plan, #plan == 1 and "" or "s")
+  end
   if not v then return head .. " No vendor known in this zone: sell at the next town." end
   return ("%s Nearest vendor: %s%s, %d yards%s. The Vendor button sets the arrow."):format(head, v[4],
     v[5] ~= "" and (" (" .. v[5] .. ")") or "", math.floor(d + 0.5), v[6] and ", repairs too" or "")
