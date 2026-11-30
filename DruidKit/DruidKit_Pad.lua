@@ -73,12 +73,11 @@ DruidKit_PadStepKey = stepKey
 -- The main bar for the phone: 12 secure buttons that cast the slot of the form you're in (Cat 73+, Prowl 85+,
 -- Bear 97+), like Blizzard's own bar. With the Gamepad UI on, the hidden Blizzard bar stops following forms, so
 -- its keys (1-=) cast caster spells in Bear and Cat; the phone presses these instead. A state driver swaps the
--- slots, so it works in combat too. Keys: Numpad * with each modifier, then Numpad / (no keyboard key you use).
+-- slots, so it works in combat too. Keys: Numpad * with each modifier, then Numpad / with modifiers (plain / is autorun).
 local BAR_KEYS = { "NUMPADMULTIPLY", "SHIFT-NUMPADMULTIPLY", "CTRL-NUMPADMULTIPLY", "ALT-NUMPADMULTIPLY",
                    "CTRL-SHIFT-NUMPADMULTIPLY", "ALT-SHIFT-NUMPADMULTIPLY", "ALT-CTRL-NUMPADMULTIPLY",
-                   "ALT-CTRL-SHIFT-NUMPADMULTIPLY", "NUMPADDIVIDE", "SHIFT-NUMPADDIVIDE", "CTRL-NUMPADDIVIDE",
+                   "ALT-CTRL-SHIFT-NUMPADMULTIPLY", "CTRL-SHIFT-NUMPADDIVIDE", "SHIFT-NUMPADDIVIDE", "CTRL-NUMPADDIVIDE",
                    "ALT-NUMPADDIVIDE" }
-local BAR_PAGES = "[bonusbar:1]7;[bonusbar:2]8;[bonusbar:3]9;[bonusbar:4]10;1"   -- Cat, Prowl, Bear, Moonkin, caster
 local function barName(n) return "DruidKitPadBar" .. n end
 local function barBinding(n) return "CLICK " .. barName(n) .. ":LeftButton" end
 DruidKit_PadBarKeys = BAR_KEYS
@@ -473,6 +472,40 @@ end
 
 local function shown(f) return f and f.IsVisible and try(f.IsVisible, f) and true or false end
 
+-- Which page of slots the form you're in uses: 0 caster, 72 Cat, 84 Prowl, 96 Bear, 108 Moonkin. From the form
+-- itself (its name), not the bonus bar: with the Gamepad UI on, the bonus bar can't be trusted to follow forms.
+local FORM_PAGE = { ["Cat Form"] = 72, ["Bear Form"] = 96, ["Dire Bear Form"] = 96, ["Moonkin Form"] = 108 }
+local function formPageOf(name, stealthed)
+  local p = name and FORM_PAGE[name]
+  if p == 72 and stealthed then return 84 end
+  return p or 0
+end
+local function formPage()
+  local i = plain(try(GetShapeshiftForm))
+  if type(i) == "number" and i > 0 then
+    local name = formName(i)
+    if name then return formPageOf(name, plain(try(IsStealthed)) == true) end
+  end
+  local bonus = plain(try(GetBonusBarOffset)) or 0
+  if type(bonus) == "number" and bonus > 0 then return (5 + bonus) * 12 end
+  return 0
+end
+DruidKit_PadFormPage = formPage
+-- The same for the secure buttons, as a state driver: one clause per form you know (stance index -> page), then
+-- the bonus bar as a fallback. Pages count from 1: page 7 = slots 73-84.
+local function barDriver()
+  local parts = {}
+  local n = plain(try(GetNumShapeshiftForms)) or 0
+  for i = 1, (type(n) == "number" and n or 0) do
+    local p = formPageOf(formName(i))
+    if p == 72 then parts[#parts + 1] = ("[stance:%d,stealth]8;[stance:%d]7"):format(i, i)
+    elseif p > 0 then parts[#parts + 1] = ("[stance:%d]%d"):format(i, p / 12 + 1) end
+  end
+  parts[#parts + 1] = "[bonusbar:1]7;[bonusbar:2]8;[bonusbar:3]9;[bonusbar:4]10;1"
+  return table.concat(parts, ";")
+end
+DruidKit_PadBarDriver = barDriver
+
 -- Phone bar ---------------------------------------------------------------------------
 -- With WoW Forever's Gamepad UI on, Blizzard's action bars are hidden but their keys still cast. The phone's pictures
 -- come from the screen, so Druid Kit shows a slim copy for it to crop: the main bar (it follows Bear, Cat and Prowl),
@@ -487,9 +520,8 @@ local phoneBar
 
 -- the action slot behind main bar key n right now: a druid form swaps in its own page (Cat 73+, Prowl 85+, Bear 97+)
 local function mainSlot(n)
-  local bonus = plain(try(GetBonusBarOffset)) or 0
   local page = plain(try(GetActionBarPage)) or 1
-  if page == 1 and type(bonus) == "number" and bonus > 0 then return (5 + bonus) * 12 + n end   -- Cat 1: 73+
+  if page == 1 then return formPage() + n end   -- Cat 1: 73+
   return ((type(page) == "number" and page or 1) - 1) * 12 + n
 end
 DruidKit_PadMainSlot = mainSlot
@@ -529,12 +561,16 @@ local function pbUpdateButton(b)
   b:SetAlpha(b.has and 1 or 0.25)
 end
 
+-- The form you're in, as a colour the phone reads from its picture (so its names follow Bear, Cat and Prowl)
+local MARK_COLOR = { [0] = { 1, 1, 1 }, [72] = { 0, 1, 0 }, [84] = { 0, 0, 1 }, [96] = { 1, 0, 0 }, [108] = { 1, 0, 1 } }
 local function pbUpdate()
   if not phoneBar then return end
   local want = blizzardBarsHidden() and not pbSettings().off
   if want ~= phoneBar:IsShown() then phoneBar:SetShown(want) end
   if not want then return end
   for _, b in ipairs(phoneBar.all) do pbUpdateButton(b) end
+  local c = MARK_COLOR[formPage()] or MARK_COLOR[0]
+  phoneBar.mark.tex:SetColorTexture(c[1], c[2], c[3], 1)
 end
 DruidKit_PadBarUpdate = pbUpdate
 
@@ -548,6 +584,11 @@ local function buildPhoneBar()
   if pos.point then f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0) else pbHome(f) end
   f.bg = f:CreateTexture(nil, "BACKGROUND"); f.bg:SetAllPoints(); f.bg:SetColorTexture(0, 0, 0, 0.75)   -- plain: icons only
   f.all, f.btn = {}, {}
+  local m = CreateFrame("Frame", nil, f)   -- bottom right corner, beside the forms row (a frame: it has a scale)
+  m:SetSize(PB_SIZE - 6, PB_SIZE - 6)
+  m:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(4 + PB_GAP + 3), 4 + PB_GAP + 3)
+  m.tex = m:CreateTexture(nil, "ARTWORK"); m.tex:SetAllPoints(); m.tex:SetColorTexture(1, 1, 1, 1)
+  f.mark = m
   for r, row in ipairs(PB_ROWS) do
     local bind, n = row[1], row[2]
     f.btn[bind] = {}
@@ -696,7 +737,15 @@ local function buildBar()   -- the phone's form-following main bar (see BAR_KEYS
       if b then b:SetAttribute("action", ((tonumber(newstate) or 1) - 1) * 12 + n) end
     end
   ]])
-  RegisterStateDriver(head, "page", BAR_PAGES)
+  RegisterStateDriver(head, "page", barDriver())
+  head.driver = barDriver()
+end
+-- A form learned (or the client late with its forms at login): the driver again, out of combat.
+local function rebuildBarDriver()
+  local head = _G.DruidKitPadBarHeader
+  if not head or InCombatLockdown() then return end
+  local d = barDriver()
+  if d ~= head.driver then head.driver = d; RegisterStateDriver(head, "page", d) end
 end
 
 local function buildStepButtons()   -- plain buttons (not secure): the steps window is Druid Kit's own, not protected
@@ -755,7 +804,7 @@ local function export()
       local f = _G[prefix .. i]
       local r = shown(f) and rect(f)
       local pb = not r and phoneBar and phoneBar:IsShown() and phoneBar.btn[bind] and phoneBar.btn[bind][i]
-      if pb and pb.has then r = rect(pb) end   -- Gamepad UI on: Druid Kit's phone bar stands in for the hidden bar
+      if pb and (pb.has or bind == "ACTIONBUTTON") then r = rect(pb) end   -- main bar: other forms may use it   -- Gamepad UI on: Druid Kit's phone bar stands in for the hidden bar
       if r then
         local key = GetBindingKey and GetBindingKey(bind .. i)
         if bind == "ACTIONBUTTON" and GetBindingKey then   -- the form-following copy, when /dk pad keys set it
@@ -820,6 +869,10 @@ local function export()
       end
     end
   end
+  if phoneBar and phoneBar.mark and shown(phoneBar) then
+    local mr = rect(phoneBar.mark)
+    if mr then add({ id = "marker:form", kind = "marker", r = mr }) end
+  end
   local sr = shown(statusFrame) and rect(statusFrame)
   if sr then add({ id = "panel:status", kind = "panel", label = "Druid Kit status", r = sr }) end
   local steps = _G.DruidKitSteps
@@ -854,12 +907,143 @@ local function export()
 end
 DruidKit_PadExport = export
 
+-- Gamepad d-pad -----------------------------------------------------------------------------
+-- WoW Forever's Gamepad UI keeps its own action slots: d-pad alone = its top bar (181-184 in set 1), holding the
+-- right trigger (ZR) = its right bar (193-196). /dk pad dpad puts the forms on the d-pad (up Bear, right Cat, left
+-- Aquatic; the form you're in again takes you back to caster) and Healing Touch, a healing potion, a bandage and
+-- a drink on ZR + d-pad. What was there moves to a free slot on the Shift row (or goes, if it's on a bar already).
+-- Out of combat only; it touches no key bindings.
+local GP = "GamepadMainActionBarFramePageUnit"
+local DIRS = { "left", "up", "right", "down" }   -- the Gamepad UI's buttons 1-4 (from their places on screen)
+local function gpSlots(bar, first)
+  local out = {}
+  for i, d in ipairs(DIRS) do
+    local b = _G[GP .. bar .. "ActionButton" .. i]
+    local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
+    out[d] = (type(a) == "number" and a > 0) and a or (first + i - 1)
+  end
+  return out
+end
+local function spellIdOnBars(name)   -- the rank you use: the one already on a bar
+  for slot = 1, 120 do
+    if actionLabel(slot) == name then
+      local kind, id
+      if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot)
+      else kind, id = try(GetActionInfo, slot) end
+      if plain(kind) == "spell" then return plain(id) end
+    end
+  end
+end
+local function cursorHas() return GetCursorInfo and (try(GetCursorInfo)) ~= nil end
+local function pickSpell(name, id)
+  if ClearCursor then ClearCursor() end
+  if id then try(C_Spell and C_Spell.PickupSpell or PickupSpell, id) end
+  if not cursorHas() then try(C_Spell and C_Spell.PickupSpell, name) end
+  if not cursorHas() then try(PickupSpell, name) end
+  return cursorHas()
+end
+local function bagItems()
+  local out = {}
+  local C = C_Container
+  for bag = 0, 4 do
+    local n = C and try(C.GetContainerNumSlots, bag) or try(GetContainerNumSlots, bag) or 0
+    for slot = 1, n do
+      local id
+      if C and C.GetContainerItemID then id = try(C.GetContainerItemID, bag, slot)
+      elseif GetContainerItemID then id = try(GetContainerItemID, bag, slot) end
+      if id then out[#out + 1] = plain(id) end
+    end
+  end
+  return out
+end
+local function bestItem(test)   -- the highest-level item in your bags that passes test(name, itemID)
+  local me = plain(try(UnitLevel, "player")) or 60
+  local best, bestLvl
+  for _, id in ipairs(bagItems()) do
+    local ok, name, _, _, _, minLvl = pcall(GetItemInfo, id)   -- try() keeps only 4 values
+    if not ok then name = nil end
+    name, minLvl = plain(name), plain(minLvl)
+    if name and test(name, id) and (minLvl or 0) <= me and (not bestLvl or (minLvl or 0) > bestLvl) then
+      best, bestLvl = id, minLvl or 0
+    end
+  end
+  return best
+end
+local function isDrink(name, id)
+  local sp = GetItemSpell and try(GetItemSpell, id)
+  return sp == "Drink" or sp == "Refreshment"
+end
+local ITEM_TESTS = {
+  potion = function(name) return name:find("Healing Potion") ~= nil end,
+  bandage = function(name) return name:find("Bandage") ~= nil end,
+  drink = isDrink,
+}
+
+local function freeSlot(taken)
+  for _, range in ipairs({ { 61, 72 }, { 49, 60 } }) do
+    for s = range[1], range[2] do
+      if not taken[s] and not (try(HasAction, s)) then taken[s] = true return s end
+    end
+  end
+end
+
+function DruidKit_PadDpad()
+  if InCombatLockdown() then say("can't move spells in combat. Try again after the fight.") return end
+  if not (PlaceAction and PickupAction) then say("this client can't place spells on bars.") return end
+  local top, zr = gpSlots("TopCenteredAnchorTopBar", 181), gpSlots("RightCenteredAnchorRightBar", 193)
+  local forms = {}
+  for i = 1, (plain(try(GetNumShapeshiftForms)) or 0) do
+    local n = formName(i)
+    if n then forms[n] = true end
+  end
+  local plan = {
+    { top.up, "spell", "Bear Form", forms["Bear Form"] and "Bear Form" or (forms["Dire Bear Form"] and "Dire Bear Form") },
+    { top.right, "spell", "Cat Form", forms["Cat Form"] and "Cat Form" },
+    { top.left, "spell", "Aquatic Form", forms["Aquatic Form"] and "Aquatic Form" },
+    { zr.up, "spell", "Healing Touch", "Healing Touch" },
+    { zr.left, "item", "a healing potion", bestItem(ITEM_TESTS.potion) },
+    { zr.right, "item", "a bandage", bestItem(ITEM_TESTS.bandage) },
+    { zr.down, "item", "a drink", bestItem(ITEM_TESTS.drink) },
+  }
+  local taken, done, missing, moved = {}, {}, {}, {}
+  if ClearCursor then ClearCursor() end
+  for _, p in ipairs(plan) do
+    local slot, kind, what, thing = p[1], p[2], p[3], p[4]
+    if not thing then
+      missing[#missing + 1] = what
+    else
+      local have = actionLabel(slot)
+      local want = kind == "spell" and thing or (try(GetItemInfo, thing))
+      if have ~= want then
+        if try(HasAction, slot) then   -- make room: keep it on a free Shift-row slot unless it's on a bar already
+          local onBar = false
+          if have then for s = 1, 120 do if s ~= slot and actionLabel(s) == have then onBar = true break end end end
+          PickupAction(slot)
+          local to = not onBar and freeSlot(taken)
+          if to then PlaceAction(to); moved[#moved + 1] = (have or "an item") .. " to slot " .. to end
+          if ClearCursor then ClearCursor() end
+        end
+        local ok
+        if kind == "spell" then ok = pickSpell(thing, spellIdOnBars(thing))
+        else if ClearCursor then ClearCursor() end; try(PickupItem, thing); ok = cursorHas() end
+        if ok then PlaceAction(slot); done[#done + 1] = what end
+        if ClearCursor then ClearCursor() end
+      end
+    end
+  end
+  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink. "
+    .. "Placed %d%s."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
+  if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
+  if #missing > 0 then say("not placed (none known or in your bags): " .. table.concat(missing, ", ") .. ". /dk pad dpad again once you have them.") end
+end
+
 -- Command ---------------------------------------------------------------------------------
 function DruidKit_PadCommand(arg)
   local a = ((arg or ""):match("^(%S*)") or ""):lower()
   if a == "keys" then bindKeys()
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "bar" then barCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
+  elseif a == "dpad" then DruidKit_PadDpad()
   elseif a == "corner" then cornerCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
@@ -874,7 +1058,7 @@ function DruidKit_PadCommand(arg)
     local pad = DruidKitDB and DruidKitDB.pad
     say(("DruidPad: %d of %d party keys, %d of %d pet keys and %d of %d option keys set, pad map %s."):format(have,
       CARDS * TARGET, pets, CARDS * PET_ITEMS, opts, #OPTIONS, pad and ("has " .. #(pad.items or {}) .. " buttons") or "not saved yet"))
-    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad corner on|off|reset · /dk pad bar on|off|reset · /dk pad gamepad (controller help)")
+    say("/dk pad keys (bind the party and Options keys) · /dk pad save (note button places, then /reload) · /dk pad status on|off|reset · /dk pad corner on|off|reset · /dk pad bar on|off|reset · /dk pad gamepad (controller help) · /dk pad dpad (forms on the controller's d-pad)")
   end
 end
 
@@ -892,7 +1076,7 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
                      "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED",
-                     "PLAYER_EQUIPMENT_CHANGED" }) do
+                     "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORMS" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
@@ -912,6 +1096,8 @@ ev:SetScript("OnEvent", function(_, e)
     return
   end
   if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end
+  if e == "UPDATE_SHAPESHIFT_FORMS" or e == "PLAYER_ENTERING_WORLD" then pcall(rebuildBarDriver) end
+  if e == "UPDATE_SHAPESHIFT_FORMS" then return end
   if e == "PLAYER_LOGOUT" then pcall(export) return end   -- also runs on /reload: the map is always fresh
   if e == "PLAYER_REGEN_DISABLED" then sync() return end   -- last moment before combat: P, C and R now take clicks
   if e == "PLAYER_REGEN_ENABLED" and not syncPending then return end

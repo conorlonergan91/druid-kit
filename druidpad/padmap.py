@@ -216,6 +216,7 @@ def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
     it = pm.items.get(tid)
     n = main_bar_number(tid)
     label = (pm.labels.get(n) if n else None) or (it.label if it else None)  # caster spell, whatever form at /reload
+    by_form = {str(off): pm.labels.get(off + n) or "" for _, off in FORM_PAGES} if n else None
     return {
         "id": tid,
         "label": label or "",
@@ -225,7 +226,13 @@ def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
         "ok": bool(it and parse_key(it.key)),
         "main": main,
         "confirm": bool(it and it.confirm),
+        # main bar: the spell on this key in each form (page offset -> name); the phone picks one by the form
+        # marker in the picture (Druid Kit colours it by the form you're in)
+        "byForm": by_form,
     }
+
+
+MARKER = "marker:form"  # a square on Druid Kit's phone bar whose colour says which form you're in
 
 
 def page_view(pm: PadMap, layout: dict, page: str) -> dict:
@@ -326,6 +333,10 @@ def sprite_plan(pm: PadMap, view: dict, tile_px: int = 112, card_w: int = 520) -
         x += tile_px
         row_h = max(row_h, tile_px)
     y += row_h
+    mark = pm.items.get(MARKER)
+    if mark and mark.r and any(t.get("byForm") for t in tiles):  # 16 px of it is plenty to read a colour
+        plan.append({"id": MARKER, "src": mark.r, "dst": (0, y, 16, 16)})
+        y += 16
     panel = view.get("panel")
     if panel and panel.get("aspect"):
         h = int(round(card_w / panel["aspect"]))

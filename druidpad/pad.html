@@ -99,13 +99,13 @@ function tileEl(t, extraCls) {
   if (!t || (!t.live && !t.label)) return el("div", "b empty");   // nothing on that game button
   const text = /^(kit|opt|mac):/.test(t.id);
   const b = el("div", "b" + (t.main ? " main" : "") + (t.ok ? "" : " nokey") + (text ? " text" : "") + (extraCls || ""));
-  b.dataset.id = t.id;
+  b.dataset.id = t.id; b._t = t;
   const pic = el("div", "pic"); b.appendChild(pic);
   if (t.live) pic.appendChild(el("canvas"));
   const l = el("span", "l", t.label || "?"); pic.appendChild(l);   // no picture: the name, big
   if (!text && !extraCls) {   // under the picture: the spell's name (MAIN in words too), or why it can't be pressed
     const cap = t.ok ? ((t.main ? "\u2605 " : "") + (t.label || "")) : "no key in game";   // star = MAIN (a shape, not a colour)
-    b.appendChild(el("div", "cap", cap || (t.main ? "\u2605 MAIN" : "")));
+    const c = el("div", "cap", cap || (t.main ? "\u2605 MAIN" : "")); b.appendChild(c); b._cap = c;
   }
   b.addEventListener("pointerdown", e => {
     e.preventDefault();
@@ -196,6 +196,7 @@ function render() {
     if (z.right) host.appendChild(zoneEl("right", z.right, 2, size));
   }
   sizeCanvases();
+  if (formNow !== "0") nameByForm();
 }
 
 function sizeCanvases() {
@@ -224,6 +225,7 @@ async function frameLoop(id) {
       const bmp = await createImageBitmap(await r.blob());
       if (id !== loopId) return;
       setLive(true);
+      if (sprite["marker:form"]) readForm(bmp, sprite["marker:form"]);
       document.querySelectorAll(".b[data-id] canvas").forEach(c => {
         const d = sprite[c.closest(".b").dataset.id]; if (!d) return;
         const ctx = c.getContext("2d"), f = fit(c.width, c.height, d[2] / d[3]);   // icons stay square
@@ -254,6 +256,33 @@ async function frameLoop(id) {
     }
   }
 }
+// ---- names follow your form ------------------------------------------------------------------
+// Druid Kit colours a square on its phone bar by the form you're in; read it from the picture and name each main
+// bar key after the spell it casts now (Bear: Maul, not Regrowth).
+const FORM_COLORS = [["0", [255, 255, 255]], ["72", [0, 255, 0]], ["84", [0, 0, 255]], ["96", [255, 0, 0]], ["108", [255, 0, 255]]];
+let formNow = "0", markCtx = null;
+function readForm(bmp, d) {
+  try {
+    if (!markCtx) { const c = document.createElement("canvas"); c.width = c.height = 1; markCtx = c.getContext("2d", { willReadFrequently: true }); }
+    markCtx.drawImage(bmp, d[0] + 4, d[1] + 4, Math.max(1, d[2] - 8), Math.max(1, d[3] - 8), 0, 0, 1, 1);
+    const px = markCtx.getImageData(0, 0, 1, 1).data;
+    let best = "0", bestD = Infinity;
+    for (const [off, c] of FORM_COLORS) {
+      const dd = (px[0] - c[0]) ** 2 + (px[1] - c[1]) ** 2 + (px[2] - c[2]) ** 2;
+      if (dd < bestD) { bestD = dd; best = off; }
+    }
+    if (best !== formNow) { formNow = best; nameByForm(); }
+  } catch (_) {}
+}
+function nameByForm() {
+  document.querySelectorAll(".b[data-id]").forEach(b => {
+    const t = b._t; if (!t || !t.byForm) return;
+    const name = t.byForm[formNow] || (formNow === "0" ? t.label : "") || "";
+    const l = $(".l", b); if (l && !b.armed) l.textContent = name || "\u2013";
+    if (b._cap && t.ok) b._cap.textContent = (t.main ? "\u2605 " : "") + (name || "\u2013");
+  });
+}
+
 function setLive(on) {
   live = on;   // classes again every time: a page drawn after the pictures came has none yet (Steps text stayed on top)
   document.querySelectorAll(".b").forEach(b => b.classList.toggle("live", on && !!$("canvas", b)));

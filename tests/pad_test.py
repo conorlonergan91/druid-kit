@@ -113,7 +113,11 @@ check(L.eval("#SETS") == 0 and "combat" in " ".join(L.globals().printed.values()
 L.execute("printed={}; SlashCmdList.DRUIDKIT('pad keys')")
 out = " ".join(L.globals().printed.values())
 print(out)
-check(L.eval("#SETS") == 101, "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step keys", L.eval("#SETS"))
+check(
+    L.eval("#SETS") == 113,
+    "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step + 12 main bar keys",
+    L.eval("#SETS"),
+)
 check(L.eval("BIND['CLICK DruidKitPadStep_done:LeftButton']") == "ALT-CTRL-SHIFT-NUMPAD9", "Steps: Done key")
 check(L.eval("BIND['CLICK DruidKitPadPet2_4:LeftButton']") == "ALT-SHIFT-NUMPAD8", "pet 2's Rejuvenation key")
 check(L.eval("DruidKitPadPet2_4.attrs.spell") == "Rejuvenation", "pet proxy copies the pet's Rejuvenation button")

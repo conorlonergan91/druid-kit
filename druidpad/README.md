@@ -53,6 +53,11 @@ The top-right box says in words what happened: "Rejuvenation on card 2" (card 1 
    keys are free. The phone sends them for you. It also gives the main bar its own copy on Numpad * and / (with
    modifiers) that follows Bear, Cat and Prowl: with the Gamepad UI on, the hidden Blizzard bar stops following
    forms, so its keys 1-= would cast caster spells (and shift you out) in Bear or Cat.
+   The names under those keys follow your form too: Druid Kit colours a small square on its phone bar by the
+   form you're in, and the phone reads it from the picture.
+   Controller d-pad: `/dk pad dpad` (out of combat) puts Bear (up), Cat (right) and Aquatic (left) on the Gamepad
+   UI's d-pad, and Healing Touch, your best healing potion, a bandage and a drink on ZR + d-pad (up, left, right,
+   down). What was there moves to a free Shift-row slot. Run it again when you have new potions or drinks.
 3. Join a party, or type `/dk party test` to preview the cards, then `/reload`. This saves where every button is
    on your screen.
 

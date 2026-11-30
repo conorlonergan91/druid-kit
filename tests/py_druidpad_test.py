@@ -193,6 +193,17 @@ check(
 )
 t2 = page_view(pm, layout, "fight")["zones"]["left"][0][0]
 check(t2["forms"] == [], "a key with the same spell in every form has no form names", t2)
+check(
+    t3["byForm"] == {"0": "Moonfire", "72": "Rake", "84": "Ravage", "96": "Demoralizing Roar", "108": ""}, "byForm", t3
+)
+# the form marker: cut into the picture (16 px) when the page has main bar keys, so the phone can name them by form
+from padmap import Item  # noqa: E402
+
+pm.items["marker:form"] = Item(id="marker:form", kind="marker", r=(0.13, 0.17, 0.01, 0.015))
+fight = page_view(pm, layout, "fight")
+mk = [p for p in sprite_plan(pm, fight)[2] if p["id"] == "marker:form"]
+check(len(mk) == 1 and mk[0]["dst"][2:] == (16, 16), "form marker in the picture", mk)
+del pm.items["marker:form"]
 cure = [t for z in util["zones"].values() for r in z for t in r if t["id"] == "bar:MULTIACTIONBAR1BUTTON2"][0]
 check(cure["forms"] == [], "Shift row keys don't change with forms")
 state.pm = pm
