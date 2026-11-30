@@ -441,8 +441,23 @@ local function gamepadFix()
   end
 end
 
+-- "+" as Escape: the Gamepad UI keeps its own buttons, but a spare one (paddle 1) takes a normal binding. The
+-- controller file (WTF/GamePadConfig_DruidKit.json) sends "+" as paddle 1; this binds paddle 1 to the game menu
+-- (which, like Escape, closes open windows first).
+local function gamepadMenu()
+  if InCombatLockdown() then say("can't change buttons in combat. Try again after the fight.") return end
+  if not (SetBinding and SaveBindings) then return end
+  local now = GetBindingAction and GetBindingAction("PADPADDLE1") or ""
+  if now ~= "" and now ~= "TOGGLEGAMEMENU" then say("paddle 1 already does " .. now .. ": left as it is.") return end
+  if try(SetBinding, "PADPADDLE1", "TOGGLEGAMEMENU") then
+    try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1)
+    say("controller: + (paddle 1) now opens the game menu, like Escape.")
+  end
+end
+
 local function gamepadCommand(arg)
   if arg == "fix" then return gamepadFix() end
+  if arg == "menu" then return gamepadMenu() end
   if arg ~= "off" then
     say("controller: use WoW Forever's own controller interface. Esc > Options > Gameplay > Gamepad > tick "
       .. "Enable Gamepad UI. X talks to people, B goes back, LB+RB+B opens your bags; spells stay on the phone.")
