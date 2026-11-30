@@ -39,6 +39,15 @@
     overflow: hidden; display: flex; flex-direction: column; text-align: center; }
   .b .pic { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   .b canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #chat { display: flex; flex-direction: column; gap: 10px; padding: 10px 4px; height: 100%; box-sizing: border-box; }
+  #chat input { font-size: 20px; padding: 12px; border-radius: 10px; border: 2px solid var(--bark);
+    background: #0d0d0d; color: #f2e6c9; width: 100%; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
+  #chat .row { display: flex; gap: 8px; }
+  #chat .chan, #chat .send { flex: 1; min-height: 56px; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700; }
+  #chat .chan.on { border-color: var(--gold); color: var(--gold); }
+  #chat .send { flex: 1.4; border-color: var(--leaf); color: var(--leaf); }
+  #chat .hint { font-size: 13px; opacity: .75; }
   .b .l { position: relative; font-size: 15px; font-weight: 700; padding: 0 4px; line-height: 1.15;
     text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .b.live .l { display: none; }   /* with a picture the name moves under it */
@@ -173,6 +182,41 @@ function render() {
     }
     if (!view.cards.length) list.appendChild(el("div", "waiting", "No party cards saved yet: join a party (or /dk party test), then /reload"));
     body.appendChild(list);
+  } else if (view.kind === "chat") {   // say something in game: type or dictate (the keyboard's mic), then Send
+    const box = el("div"); box.id = "chat";
+    const input = el("input"); input.type = "text"; input.maxLength = 250; input.autocomplete = "off";
+    input.enterKeyHint = "send"; input.placeholder = "Type, or tap the mic on the keyboard to speak";
+    let ch = "here"; try { ch = localStorage.getItem("druidpad.chat") || "here"; } catch (_) {}
+    const chans = el("div", "row");
+    for (const c of view.channels || []) {
+      const b = el("div", "b chan" + (c.id === ch ? " on" : "") + (c.ok ? "" : " nokey"), c.label);
+      b.addEventListener("pointerdown", e => {
+        e.preventDefault(); ch = c.id; try { localStorage.setItem("druidpad.chat", ch); } catch (_) {}
+        chans.querySelectorAll(".chan").forEach(x => x.classList.toggle("on", x === b));
+      });
+      chans.appendChild(b);
+    }
+    const send = el("div", "b send", "Send");
+    const doSend = async () => {
+      const text = input.value.trim(); if (!text) return;
+      send.classList.add("down"); setTimeout(() => send.classList.remove("down"), 150);
+      try {
+        const r = await fetch("/chat" + q(), { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channel: ch, text }) });
+        const j = await r.json();
+        if (j.ok) { input.value = ""; sayUntil = Date.now() + 2500; setStatus("did", j.what || "Sent"); }
+        else { sayUntil = 0; setStatus("bad", j.why || "Not sent"); }
+      } catch (_) { setStatus("bad", "Mac not reachable"); }
+    };
+    send.addEventListener("pointerdown", e => { e.preventDefault(); doSend(); });
+    input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doSend(); } });
+    chans.appendChild(send);
+    box.appendChild(input); box.appendChild(chans);
+    box.appendChild(el("div", "hint", (view.channels || []).length
+      ? "Open box: into whatever text box is open in WoW (group finder note, search, chat), no Enter. Say, Party, "
+        + "Guild and Reply open the chat and send it. WoW must be the front window."
+      : "No chat keys in the game yet: /dk pad keys in WoW, then /reload."));
+    body.appendChild(box);
   } else {
     let host = body;
     if (view.panel) {   // Options: Druid Kit's status line, live from the screen, above the buttons

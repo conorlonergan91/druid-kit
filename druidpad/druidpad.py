@@ -198,12 +198,12 @@ def make_handler(state, presser, capture, token, restart=None):
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 n = 0
-            if n > 1024:
+            if n > 4096:
                 self.close_connection = True
                 return self._send(413, "{}")
             raw = self.rfile.read(n) if n else b""  # always read the body, so keep-alive stays in step
             path = urlparse(self.path).path
-            if path not in ("/press", "/restart") or not self._token_ok():
+            if path not in ("/press", "/restart", "/chat") or not self._token_ok():
                 return self._send(403, "{}")
             if path == "/restart":  # the phone's "Restart DruidPad" button: answer first, then start again
                 self._send(200, json.dumps({"ok": True, "what": "Restarting DruidPad on the Mac"}))
@@ -215,6 +215,22 @@ def make_handler(state, presser, capture, token, restart=None):
                     raise ValueError
             except ValueError:
                 return self._send(400, "{}")
+            if path == "/chat":
+                ch = state.pm.items.get(f"chat:{req.get('channel', '')}")
+                text = clean_chat(req.get("text"))
+                if req.get("channel") == "here":  # into the text box that's open, whatever it is: paste only
+                    if not text:
+                        return self._send(200, json.dumps({"ok": False, "why": "nothing to type"}))
+                    ok = presser.paste(text)
+                    why = "" if ok else "WoW is not the front window"
+                    return self._send(200, json.dumps({"ok": ok, "what": f"Typed: {text}", "why": why}))
+                if not ch or not ch.key:
+                    return self._send(200, json.dumps({"ok": False, "why": "no chat keys in game yet: /dk pad keys"}))
+                if not text:
+                    return self._send(200, json.dumps({"ok": False, "why": "nothing to say"}))
+                ok = presser.say(ch.key, text)
+                why = "" if ok else "WoW is not the front window"
+                return self._send(200, json.dumps({"ok": ok, "what": f"{ch.label}: {text}", "why": why}))
             it = press_target(state.pm, req)
             if not it:
                 return self._send(200, json.dumps({"ok": False, "why": "nothing there"}))
@@ -231,6 +247,17 @@ def make_handler(state, presser, capture, token, restart=None):
             self._send(200, json.dumps({"ok": ok, "what": what, "why": "" if ok else "WoW is not the front window"}))
 
     return Handler
+
+
+CHAT_MAX = 250  # WoW's chat box takes 255, and the channel ("/p ") goes in front
+
+
+def clean_chat(text) -> str:
+    """What the phone sent, safe to paste: one line, no control characters, at most CHAT_MAX characters."""
+    if not isinstance(text, str):
+        return ""
+    text = "".join(ch if ch.isprintable() else " " for ch in text.replace("\r", " ").replace("\n", " "))
+    return " ".join(text.split())[:CHAT_MAX]
 
 
 def bonjour_name():

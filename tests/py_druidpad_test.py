@@ -152,6 +152,11 @@ def post(path, body):
         return {"status": e.code}
 
 
+r = post("/chat?t=tok", {"channel": "party", "text": "hi"})
+check(r.get("ok") is False and "/dk pad keys" in r.get("why", ""), "no chat keys saved: the phone says how", r)
+r = post("/chat?t=tok", {"channel": "here", "text": "hello"})
+check(r.get("ok") and r.get("what") == "Typed: hello", "open box works without Druid Kit keys", r)
+sender.log.clear()
 r = post("/press?t=tok", {"card": 2, "fx": 0.35, "fy": 0.73})
 check(
     r.get("ok") and sender.log == ["down SHIFT-NUMPAD1", "up SHIFT-NUMPAD1"], "one tap = one keypress", (r, sender.log)
@@ -167,7 +172,7 @@ r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
 v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
 check(
-    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "utility", "kit", "options"],
+    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "utility", "kit", "chat", "options"],
     "pages for the tabs",
     v["pages"],
 )
@@ -240,4 +245,31 @@ pairs = [slow.log[i : i + 2] for i in range(0, 4, 2)]
 check(all(p[0].split()[1] == p[1].split()[1] for p in pairs), "each tap is down+up before the next one", slow.log)
 srv.shutdown()
 os.unlink(tmp.name)
+# chat from the phone: one clean line, pasted (never typed), clipboard put back
+from druidpad import clean_chat  # noqa: E402
+from macos import DrySender, Presser  # noqa: E402
+
+check(
+    clean_chat("hi\nthere\t\x07 friend ") == "hi there friend" and len(clean_chat("x" * 400)) == 250,
+    "chat text cleaned",
+)
+check(clean_chat(None) == "" and clean_chat("   ") == "", "nothing to say")
+ds = DrySender()
+ds.clip = "your clipboard"
+pr = Presser(ds, ["World of Warcraft"])
+check(pr.say("ALT-CTRL-NUMPADMINUS", "need heals?"), "chat sent")
+check(
+    ds.log[:2] == ["down ALT-CTRL-NUMPADMINUS", "up ALT-CTRL-NUMPADMINUS"]
+    and "clip 'need heals?'" in ds.log
+    and ds.log.index("down META-V") > ds.log.index("clip 'need heals?'")
+    and ds.log[-3:] == ["down ENTER", "up ENTER", "clip 'your clipboard'"],
+    "open the chat box, paste, Enter, clipboard back",
+    ds.log,
+)
+ds.log.clear()
+check(
+    pr.paste("LF tank for SFK") and ds.log[-3:] == ["down META-V", "up META-V", "clip 'your clipboard'"],
+    "open box: paste only, no Enter",
+    ds.log,
+)
 done("py_druidpad_test")

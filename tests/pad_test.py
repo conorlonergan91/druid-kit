@@ -114,8 +114,8 @@ L.execute("printed={}; SlashCmdList.DRUIDKIT('pad keys')")
 out = " ".join(L.globals().printed.values())
 print(out)
 check(
-    L.eval("#SETS") == 113,
-    "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step + 12 main bar keys",
+    L.eval("#SETS") == 117,
+    "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step + 12 main bar + 4 chat keys",
     L.eval("#SETS"),
 )
 check(L.eval("BIND['CLICK DruidKitPadStep_done:LeftButton']") == "ALT-CTRL-SHIFT-NUMPAD9", "Steps: Done key")

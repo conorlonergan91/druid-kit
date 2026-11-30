@@ -70,6 +70,14 @@ local function stepBinding(n) return "CLICK " .. stepName(n) .. ":LeftButton" en
 local function stepKey(n) return "ALT-CTRL-SHIFT-" .. STEP_KEYS[n] end
 DruidKit_PadStepKey = stepKey
 
+-- Chat from the phone (the player asked for it: dictate on the iPhone, DruidPad types it in). These keys only open
+-- the chat box with a channel ("/p " etc.); DruidPad then pastes the text and presses Enter. Plain buttons: opening
+-- the chat box isn't protected, so it works in combat too.
+local CHAT = { { "say", "Say", "/s " }, { "party", "Party", "/p " }, { "guild", "Guild", "/g " }, { "reply", "Reply", "/r " } }
+local CHAT_KEYS = { "ALT-CTRL-NUMPADDECIMAL", "ALT-CTRL-NUMPADPLUS", "ALT-CTRL-NUMPADMINUS", "ALT-SHIFT-NUMPADDIVIDE" }
+local function chatName(n) return "DruidKitPadChat_" .. CHAT[n][1] end
+local function chatBinding(n) return "CLICK " .. chatName(n) .. ":LeftButton" end
+
 -- The main bar for the phone: 12 secure buttons that cast the slot of the form you're in (Cat 73+, Prowl 85+,
 -- Bear 97+), like Blizzard's own bar. With the Gamepad UI on, the hidden Blizzard bar stops following forms, so
 -- its keys (1-=) cast caster spells in Bear and Cat; the phone presses these instead. A state driver swaps the
@@ -375,6 +383,7 @@ local function bindKeys()
   for n = 1, #OPTIONS do bindOne(optKey(n), optBinding(n), optName(n)) end
   for n = 1, #STEP_BUTTONS do bindOne(stepKey(n), stepBinding(n), stepName(n)) end
   for n = 1, #BAR_KEYS do bindOne(BAR_KEYS[n], barBinding(n), barName(n)) end
+  for n = 1, #CHAT do bindOne(CHAT_KEYS[n], chatBinding(n), chatName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
   if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
@@ -807,6 +816,13 @@ local function buildStepButtons()   -- plain buttons (not secure): the steps win
     f:Hide(); f:RegisterForClicks("AnyUp")
     f:SetScript("OnClick", function() pcall(b[3]) end)
   end
+  for n, c in ipairs(CHAT) do
+    local f = CreateFrame("Button", chatName(n), UIParent)
+    f:Hide(); f:RegisterForClicks("AnyUp")
+    f:SetScript("OnClick", function()
+      if ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, c[3]) end
+    end)
+  end
 end
 
 
@@ -933,6 +949,9 @@ local function export()
   if tr then add({ id = "panel:steps", kind = "panel", label = "Steps", r = tr }) end
   for n, b in ipairs(STEP_BUTTONS) do
     add({ id = "opt:step_" .. b[1], kind = "opt", key = GetBindingKey and GetBindingKey(stepBinding(n)), label = b[2] })
+  end
+  for n, c in ipairs(CHAT) do
+    add({ id = "chat:" .. c[1], kind = "chat", key = GetBindingKey and GetBindingKey(chatBinding(n)), label = c[2] })
   end
   for n, o in ipairs(OPTIONS) do
     local key = GetBindingKey and GetBindingKey(optBinding(n))

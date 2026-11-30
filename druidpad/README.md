@@ -189,3 +189,15 @@ software that does several actions from one press can get an account actioned.
 - Tests: `tests/pad_test.py` (addon), `tests/py_druidpad_test.py` (server, dry run) and
   `tests/py_druidpad_app_test.py` (the app). Try the phone page on any
   computer with `python3 druidpad/druidpad.py --dry-run` (keys are printed, no pictures).
+
+## Chat page (typing from the phone)
+
+The player asked for this one, so it goes beyond "one tap = one keypress": the Chat page sends a whole line of text.
+Type it, or tap the microphone on the iPhone keyboard and speak, then Send.
+
+- **Open box** pastes the text into whatever text box is open in WoW (the group finder's note, a search box, an open
+  chat line). No Enter, so nothing is submitted for you.
+- **Say, Party, Guild, Reply** open the chat box on that channel (Druid Kit keys, from `/dk pad keys`), paste the text
+  and press Enter. Reply answers the last whisper.
+- The text is pasted (Cmd+V), never typed key by key, so it can't fire your key bindings; your clipboard is put back
+  afterwards. One line, at most 250 characters, and only while WoW is the front window.

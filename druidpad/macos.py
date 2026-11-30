@@ -34,6 +34,13 @@ class DrySender:
     def front_app(self):
         return "World of Warcraft"
 
+    def get_clip(self):
+        return getattr(self, "clip", None)
+
+    def set_clip(self, text):
+        self.log.append(f"clip {text!r}")
+        self.clip = text
+
 
 class MacSender:
     def __init__(self):
@@ -79,6 +86,20 @@ class MacSender:
         app = self.ws.frontmostApplication()
         return str(app.localizedName()) if app else ""
 
+    def get_clip(self):
+        from AppKit import NSPasteboard, NSPasteboardTypeString
+
+        s = NSPasteboard.generalPasteboard().stringForType_(NSPasteboardTypeString)
+        return str(s) if s is not None else None
+
+    def set_clip(self, text):
+        from AppKit import NSPasteboard, NSPasteboardTypeString
+
+        pb = NSPasteboard.generalPasteboard()
+        pb.clearContents()
+        if text is not None:
+            pb.setString_forType_(text, NSPasteboardTypeString)
+
 
 class Presser:
     """One tap = one key: down, a short hold so the game sees it, up. Only while WoW is the front window."""
@@ -102,6 +123,52 @@ class Presser:
             self.sender.down(key)
             time.sleep(0.04)
             self.sender.up(key)
+        return True
+
+    def _press(self, key):
+        self.sender.down(key)
+        time.sleep(0.04)
+        self.sender.up(key)
+
+    def paste(self, text):
+        """Into whatever text box is open in WoW (chat, the group finder's note, a search box): paste only, no Enter
+        (Enter could submit a form). With no box open the paste does nothing."""
+        if not text:
+            return False
+        with self.lock:
+            if not self.wow_in_front():
+                return False
+            old = self.sender.get_clip()
+            try:
+                self.sender.set_clip(text)
+                time.sleep(0.05)
+                self._press("META-V")
+                time.sleep(0.2)
+            finally:
+                self.sender.set_clip(old)
+        return True
+
+    def say(self, open_key, text):
+        """Chat from the phone: Druid Kit's key opens the chat box on a channel, the text goes in by paste (Cmd+V,
+        never typed key by key: if the box isn't open a paste does nothing in the game) and Enter sends it. Your
+        clipboard is put back afterwards. Only while WoW is the front window."""
+        if not parse_key(open_key) or not text:
+            return False
+        with self.lock:
+            if not self.wow_in_front():
+                return False
+            old = self.sender.get_clip()
+            try:
+                self._press(open_key)
+                time.sleep(0.2)
+                self.sender.set_clip(text)
+                time.sleep(0.05)
+                self._press("META-V")
+                time.sleep(0.15)
+                self._press("ENTER")
+                time.sleep(0.2)
+            finally:
+                self.sender.set_clip(old)
         return True
 
 

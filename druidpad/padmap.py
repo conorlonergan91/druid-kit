@@ -251,6 +251,12 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         out["panel"] = {"id": pid, "aspect": _aspect(pm, panel.r), "height": height, "label": panel.label or ""}
     elif pid:  # not on screen at the last /reload: the phone says so
         out["panel"] = {"id": pid, "aspect": 0, "height": height, "label": "Steps" if pid == "panel:steps" else ""}
+    if out["kind"] == "chat":  # the channels Druid Kit can open the chat box on (keys from /dk pad keys)
+        out["channels"] = [{"id": "here", "label": "Open box", "ok": True}] + [
+            {"id": i.id.split(":", 1)[1], "label": i.label or "", "ok": bool(i.key)}
+            for i in pm.items.values()
+            if i.kind == "chat"
+        ]
     if out["kind"] == "kit":
         kit = [i for i in pm.items.values() if i.kind == "kit"]
         order = layout.get("kit_order", [])

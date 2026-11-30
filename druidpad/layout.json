@@ -120,6 +120,10 @@
       "kind": "kit",
       "zones": {}
     },
+    "chat": {
+      "title": "Chat",
+      "kind": "chat"
+    },
     "options": {
       "title": "Options",
       "kind": "options",
