@@ -1000,13 +1000,23 @@ DruidKit_PadExport = export
 -- Out of combat only; it touches no key bindings.
 local GP = "GamepadMainActionBarFramePageUnit"
 local DIRS = { "left", "up", "right", "down" }   -- the Gamepad UI's buttons 1-4 (from their places on screen)
-local function gpSlots(bar, first)
+local function gpAction(b)
+  local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
+  return (type(a) == "number" and a > 0) and a or nil
+end
+-- The Gamepad UI pages its bars by form (like the normal bar), so the slots are read from its buttons as they are
+-- now. first = the caster slots, used only when its buttons can't be read (never in auto mode).
+local function gpSlots(bars, first)
   local out = {}
-  for i, d in ipairs(DIRS) do
-    local b = _G[GP .. bar .. "ActionButton" .. i]
-    local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
-    out[d] = (type(a) == "number" and a > 0) and a or (first + i - 1)
+  local bar = bars[1]
+  for _, name in ipairs(bars) do   -- the variant that's showing (in forms the top row can be a stance bar)
+    local b1 = _G[GP .. name .. "ActionButton1"]
+    if b1 and shown(b1) then bar = name break end
   end
+  for i, d in ipairs(DIRS) do
+    out[d] = gpAction(_G[GP .. bar .. "ActionButton" .. i]) or (first and (first + i - 1))
+  end
+  out.x = gpAction(_G[GP .. bar .. "ActionButton6"]) or (first and (first + 5))   -- top face button (X on a Joy-Con)
   return out
 end
 local function spellIdOnBars(name)   -- the rank you use: the one already on a bar
@@ -1072,10 +1082,13 @@ local function freeSlot(taken)
   end
 end
 
-function DruidKit_PadDpad()
-  if InCombatLockdown() then say("can't move spells in combat. Try again after the fight.") return end
-  if not (PlaceAction and PickupAction) then say("this client can't place spells on bars.") return end
-  local top, zr = gpSlots("TopCenteredAnchorTopBar", 181), gpSlots("RightCenteredAnchorRightBar", 193)
+-- auto: called when you change form (after /dk pad dpad once): fills this form's empty slots only, moves nothing.
+function DruidKit_PadDpad(auto)
+  if InCombatLockdown() then if not auto then say("can't move spells in combat. Try again after the fight.") end return end
+  if not (PlaceAction and PickupAction) then if not auto then say("this client can't place spells on bars.") end return end
+  if not auto then DruidKitDB.padDpadOn = true end
+  local top = gpSlots({ "TopCenteredAnchorTopBar", "TopCenteredAnchorStanceBar" }, not auto and 181)
+  local zr = gpSlots({ "RightCenteredAnchorRightBar" }, not auto and 193)
   local forms = {}
   for i = 1, (plain(try(GetNumShapeshiftForms)) or 0) do
     local n = formName(i)
@@ -1096,10 +1109,10 @@ function DruidKit_PadDpad()
     local slot, kind, what, thing = p[1], p[2], p[3], p[4]
     if not thing then
       missing[#missing + 1] = what
-    else
+    elseif slot then
       local have = actionLabel(slot)
       local want = kind == "spell" and thing or (try(GetItemInfo, thing))
-      if have ~= want then
+      if have ~= want and not (auto and try(HasAction, slot)) then   -- auto never moves what's there
         if try(HasAction, slot) then   -- make room: keep it on a free Shift-row slot unless it's on a bar already
           local onBar = false
           if have then for s = 1, 120 do if s ~= slot and actionLabel(s) == have then onBar = true break end end end
@@ -1119,11 +1132,11 @@ function DruidKit_PadDpad()
   -- ZR + X (the top face button): Druid Kit's bag check, as a macro (the Gamepad UI's radial menu can't take addon entries)
   local bagNote
   do
-    local b = _G[GP .. "RightCenteredAnchorRightBarActionButton6"]
-    local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
-    local slot = (type(a) == "number" and a > 0) and a or 198
+    local slot = zr.x
     local MNAME = "DK Bags"
-    if not (GetMacroIndexByName and CreateMacro and PickupMacro) then
+    if not slot then
+      bagNote = nil
+    elseif not (GetMacroIndexByName and CreateMacro and PickupMacro) then
       bagNote = "bag check: this client can't make macros"
     else
       local idx = try(GetMacroIndexByName, MNAME) or 0
@@ -1142,6 +1155,8 @@ function DruidKit_PadDpad()
         else kind, id = try(GetActionInfo, slot) end
         if plain(kind) == "macro" and plain(id) == idx then
           bagNote = nil   -- already there
+        elseif auto and try(HasAction, slot) then
+          bagNote = nil   -- auto never moves what's there
         else
           if ClearCursor then ClearCursor() end
           if try(HasAction, slot) then   -- make room, as for the d-pad
@@ -1159,8 +1174,12 @@ function DruidKit_PadDpad()
       end
     end
   end
+  if auto then   -- quiet: one line only when this form's buttons got something
+    if #done > 0 then say("controller, this form: " .. table.concat(done, ", ") .. ".") end
+    return
+  end
   say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check. "
-    .. "Placed %d%s."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
+    .. "Placed %d%s. Each form has its own controller buttons: they fill in as you shift."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
   if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
   if bagNote then say(bagNote .. ".") end
   if #missing > 0 then say("not placed (none known or in your bags): " .. table.concat(missing, ", ") .. ". /dk pad dpad again once you have them.") end
@@ -1205,7 +1224,7 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
                      "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED",
-                     "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORMS" }) do
+                     "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
@@ -1226,6 +1245,10 @@ ev:SetScript("OnEvent", function(_, e)
   end
   if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end
   if e == "UPDATE_SHAPESHIFT_FORMS" or e == "PLAYER_ENTERING_WORLD" then pcall(rebuildBarDriver) end
+  if e == "UPDATE_SHAPESHIFT_FORM" then   -- the Gamepad UI repages after the same event: look a moment later
+    if DruidKitDB.padDpadOn and C_Timer then C_Timer.After(0.6, function() pcall(DruidKit_PadDpad, true) end) end
+    return
+  end
   if e == "UPDATE_SHAPESHIFT_FORMS" then return end
   if e == "PLAYER_LOGOUT" then pcall(export) return end   -- also runs on /reload: the map is always fresh
   if e == "PLAYER_REGEN_DISABLED" then sync() return end   -- last moment before combat: P, C and R now take clicks
