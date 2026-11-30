@@ -260,24 +260,29 @@ async function frameLoop(id) {
 // Druid Kit colours a square on its phone bar by the form you're in; read it from the picture and name each main
 // bar key after the spell it casts now (Bear: Maul, not Regrowth).
 const FORM_COLORS = [["0", [255, 255, 255]], ["72", [0, 255, 0]], ["84", [0, 0, 255]], ["96", [255, 0, 0]], ["108", [255, 0, 255]]];
-let formNow = "0", markCtx = null;
+const FORM_NAMES = { "72": "Cat", "84": "Prowl", "96": "Bear", "108": "Moonkin" };
+let formNow = "0", markCtx = null, formVotes = [];
 function readForm(bmp, d) {
   try {
     if (!markCtx) { const c = document.createElement("canvas"); c.width = c.height = 1; markCtx = c.getContext("2d", { willReadFrequently: true }); }
-    markCtx.drawImage(bmp, d[0] + 4, d[1] + 4, Math.max(1, d[2] - 8), Math.max(1, d[3] - 8), 0, 0, 1, 1);
+    markCtx.drawImage(bmp, d[0] + 6, d[1] + 6, Math.max(1, d[2] - 12), Math.max(1, d[3] - 12), 0, 0, 1, 1);
     const px = markCtx.getImageData(0, 0, 1, 1).data;
     let best = "0", bestD = Infinity;
     for (const [off, c] of FORM_COLORS) {
       const dd = (px[0] - c[0]) ** 2 + (px[1] - c[1]) ** 2 + (px[2] - c[2]) ** 2;
       if (dd < bestD) { bestD = dd; best = off; }
     }
-    if (best !== formNow) { formNow = best; nameByForm(); }
+    // only a clear colour counts (a dark or blurred square is no form at all: keep the caster names), and only
+    // after two pictures agree, so one bad frame never renames everything
+    if (bestD > 3 * 90 * 90) best = "0";
+    formVotes.push(best); if (formVotes.length > 2) formVotes.shift();
+    if (formVotes.length === 2 && formVotes[0] === formVotes[1] && best !== formNow) { formNow = best; nameByForm(); }
   } catch (_) {}
 }
 function nameByForm() {
   document.querySelectorAll(".b[data-id]").forEach(b => {
     const t = b._t; if (!t || !t.byForm) return;
-    const name = t.byForm[formNow] || (formNow === "0" ? t.label : "") || "";
+    const name = formNow === "0" ? (t.label || t.byForm["0"] || "") : (t.byForm[formNow] || "");
     const l = $(".l", b); if (l && !b.armed) l.textContent = name || "\u2013";
     if (b._cap && t.ok) b._cap.textContent = (t.main ? "\u2605 " : "") + (name || "\u2013");
   });
@@ -344,7 +349,7 @@ async function poll() {
     if (j.map) setStatus("bad", j.map);
     else if (!j.wow) setStatus("bad", "WoW not in front: taps wait");
     else if (!live && picWhy && view && view.kind !== "kit") setStatus("ok", "Connected · names only: " + (j.pictures || picWhy).replace(/^no picture:?\s*/, "").replace(/^\((.*)\)$/, "$1"));
-    else setStatus("ok", live ? "Connected · live" : "Connected");
+    else setStatus("ok", live ? "Connected · live" + (FORM_NAMES[formNow] ? " · " + FORM_NAMES[formNow] : "") : "Connected");
   } catch (_) { setStatus("bad", "Mac not reachable"); }
 }
 

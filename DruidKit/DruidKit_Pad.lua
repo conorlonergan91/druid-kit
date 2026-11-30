@@ -935,10 +935,12 @@ local function export()
   local oldLabels = DruidKitDB.pad and DruidKitDB.pad.labels
   if next(labels) == nil and type(oldLabels) == "table" and next(oldLabels) ~= nil then
     labels = oldLabels
+    local oldItem = {}
+    for _, t in ipairs(DruidKitDB.pad.items or {}) do if t.id and t.label then oldItem[t.id] = t.label end end
     for _, t in ipairs(items) do
       if t.kind == "bar" and not t.label then
         local n = tonumber((t.id or ""):match("^bar:ACTIONBUTTON(%d+)$"))
-        if n then t.label = labels[n] end
+        t.label = (n and labels[n]) or oldItem[t.id]   -- forms too (their names are gone as well)
       end
     end
   end
