@@ -405,12 +405,50 @@ local function oldGamepadLeft()
   return n
 end
 
+-- "off" unbound those buttons, and an unbound button stays unbound: with the Gamepad UI on it then never gets the
+-- Gamepad UI's own default (the d-pad and trigger layers cast its slots 181+ through those bindings), so the d-pad
+-- only moves menus. "fix" gives each such button its default back: it reads the game's defaults (LoadBindings
+-- DEFAULT), loads your own set again (everything else as it was), and binds only the ones left unbound.
+local function gamepadFix()
+  if InCombatLockdown() then say("can't change buttons in combat. Try again after the fight.") return end
+  if not (LoadBindings and GetBindingAction and SetBinding and SaveBindings) then say("this client can't read default bindings.") return end
+  local set = GetCurrentBindingSet and GetCurrentBindingSet() or 1
+  local probe = barBinding(1)
+  local before = GetBindingKey and GetBindingKey(probe)
+  local defaults = {}
+  local ok = pcall(LoadBindings, DEFAULT_BINDINGS or 0)
+  if ok then for button in pairs(OLD_GAMEPAD) do defaults[button] = GetBindingAction(button) or "" end end
+  pcall(LoadBindings, set)   -- your bindings back, whatever happened above
+  if not ok then say("couldn't read the default bindings; nothing changed.") return end
+  if before and GetBindingKey and GetBindingKey(probe) ~= before then
+    say("your key bindings didn't come back as they were: nothing changed. /reload and tell Claude.") return
+  end
+  local fixed, list = 0, {}
+  for button in pairs(OLD_GAMEPAD) do
+    local now, def = GetBindingAction(button) or "", defaults[button]
+    if now == "" and def and def ~= "" and try(SetBinding, button, def) then
+      fixed = fixed + 1; list[#list + 1] = button .. " " .. def
+    end
+  end
+  table.sort(list)
+  DruidKitDB.padGamepadDefaults = defaults
+  if fixed > 0 then
+    try(SaveBindings, set)
+    say(("controller: %d buttons have their Gamepad UI defaults back (%s)."):format(fixed, table.concat(list, ", ")))
+    if DruidKit_AskReload then DruidKit_AskReload() end
+  else
+    say("controller: no unbound buttons with a default to give back (the game's defaults for them are empty).")
+  end
+end
+
 local function gamepadCommand(arg)
+  if arg == "fix" then return gamepadFix() end
   if arg ~= "off" then
     say("controller: use WoW Forever's own controller interface. Esc > Options > Gameplay > Gamepad > tick "
       .. "Enable Gamepad UI. X talks to people, B goes back, LB+RB+B opens your bags; spells stay on the phone.")
     local n = oldGamepadLeft()
     if n > 0 then say(("%d controller buttons still have DruidPad's old bindings: /dk pad gamepad off removes them."):format(n)) end
+    say("d-pad only moves menus, no spells? /dk pad gamepad fix gives the buttons their Gamepad UI defaults back.")
     return
   end
   if InCombatLockdown() then say("can't change buttons in combat. Try again after the fight.") return end
