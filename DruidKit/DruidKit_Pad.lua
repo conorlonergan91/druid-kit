@@ -893,6 +893,17 @@ local function export()
   -- Bear 97-108, Moonkin 109-120) even without a picture, whatever form you were in at /reload
   local labels = {}
   for s = 1, 120 do local l = actionLabel(s); if l then labels[s] = l end end
+  -- Quitting the game (not /reload) can log out with the bars already unloaded: keep the last names then
+  local oldLabels = DruidKitDB.pad and DruidKitDB.pad.labels
+  if next(labels) == nil and type(oldLabels) == "table" and next(oldLabels) ~= nil then
+    labels = oldLabels
+    for _, t in ipairs(items) do
+      if t.kind == "bar" and not t.label then
+        local n = tonumber((t.id or ""):match("^bar:ACTIONBUTTON(%d+)$"))
+        if n then t.label = labels[n] end
+      end
+    end
+  end
   local us = UIParent and (try(UIParent.GetEffectiveScale, UIParent) or 1) or 1
   local hud = {}
   pcall(function() hud = DruidKit_PadHudProbe() end)
