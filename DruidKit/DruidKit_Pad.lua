@@ -1117,24 +1117,52 @@ function DruidKit_PadDpad()
     end
   end
   -- ZR + X (the top face button): Druid Kit's bag check, as a macro (the Gamepad UI's radial menu can't take addon entries)
+  local bagNote
   do
     local b = _G[GP .. "RightCenteredAnchorRightBarActionButton6"]
     local a = b and (plain(rawget(b, "action")) or (b.GetAttribute and plain(try(b.GetAttribute, b, "action"))))
     local slot = (type(a) == "number" and a > 0) and a or 198
     local MNAME = "DK Bags"
-    if GetMacroIndexByName and CreateMacro and PickupMacro then
-      if (try(GetMacroIndexByName, MNAME) or 0) == 0 then try(CreateMacro, MNAME, "INV_Misc_Bag_08", "/dk bags", nil) end
-      if (try(GetMacroIndexByName, MNAME) or 0) > 0 and not try(HasAction, slot) then
-        if ClearCursor then ClearCursor() end
-        try(PickupMacro, MNAME)
-        if cursorHas() then PlaceAction(slot); done[#done + 1] = "bag check (ZR + X)" end
-        if ClearCursor then ClearCursor() end
+    if not (GetMacroIndexByName and CreateMacro and PickupMacro) then
+      bagNote = "bag check: this client can't make macros"
+    else
+      local idx = try(GetMacroIndexByName, MNAME) or 0
+      if idx == 0 then
+        for _, icon in ipairs({ "INV_Misc_Bag_08", 134400 }) do
+          idx = try(CreateMacro, MNAME, icon, "/dk bags", nil) or try(GetMacroIndexByName, MNAME) or 0
+          if idx == 0 then idx = try(CreateMacro, MNAME, icon, "/dk bags", true) or try(GetMacroIndexByName, MNAME) or 0 end
+          if idx > 0 then break end
+        end
+      end
+      if idx == 0 then
+        bagNote = "bag check: couldn't make the macro (macro list full? Esc > Macros, delete one, then /dk pad dpad)"
+      else
+        local kind, id
+        if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot)
+        else kind, id = try(GetActionInfo, slot) end
+        if plain(kind) == "macro" and plain(id) == idx then
+          bagNote = nil   -- already there
+        else
+          if ClearCursor then ClearCursor() end
+          if try(HasAction, slot) then   -- make room, as for the d-pad
+            local have = actionLabel(slot)
+            PickupAction(slot)
+            local to = freeSlot(taken)
+            if to then PlaceAction(to); moved[#moved + 1] = (have or "something") .. " to slot " .. to end
+            if ClearCursor then ClearCursor() end
+          end
+          try(PickupMacro, idx)
+          if cursorHas() then PlaceAction(slot); done[#done + 1] = "bag check (ZR + X)"
+          else bagNote = "bag check: couldn't pick up the DK Bags macro" end
+          if ClearCursor then ClearCursor() end
+        end
       end
     end
   end
   say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check. "
     .. "Placed %d%s."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
   if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
+  if bagNote then say(bagNote .. ".") end
   if #missing > 0 then say("not placed (none known or in your bags): " .. table.concat(missing, ", ") .. ". /dk pad dpad again once you have them.") end
 end
 
