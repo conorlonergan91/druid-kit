@@ -160,7 +160,7 @@ class Presser:
             old = self.sender.get_clip()
             try:
                 self._press(open_key)
-                time.sleep(0.2)
+                time.sleep(0.35)  # Druid Kit tidies the box 0.05 s after it opens (a stray "/" from the key)
                 self.sender.set_clip(text)
                 time.sleep(0.05)
                 self._press("META-V")
