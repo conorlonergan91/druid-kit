@@ -99,6 +99,9 @@ local function navShow(f, row)
   if row.link then GameTooltip:SetOwner(row, "ANCHOR_LEFT"); GameTooltip:SetHyperlink(row.link); GameTooltip:Show() end
 end
 function S.gamepadNav(f)
+  -- Off: EnableGamePadButton is reserved for Blizzard's UI here ("Druid Kit was blocked from an action only
+  -- available to the Blizzard UI", 1 Dec), so addon windows can't take controller buttons. Kept for if that changes.
+  if true then return end
   if not f.EnableGamePadButton then return end
   f:HookScript("OnShow", function(self)
     pcall(self.EnableGamePadButton, self, true)
