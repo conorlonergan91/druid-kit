@@ -261,6 +261,7 @@ function DruidKitTrainerPinMixin:OnAcquired(p, x, y)
 end
 
 local provider
+local pinsPending = false
 local function addWorldMapProvider()
   if provider or not (WorldMapFrame and MapCanvasDataProviderMixin and WorldMapFrame.AddDataProvider) then return end
   provider = CreateFromMixins(MapCanvasDataProviderMixin)
@@ -273,6 +274,9 @@ local function addWorldMapProvider()
     pcall(map.AcquirePin, map, "DruidKitTrainerPinTemplate", data, x, y)
   end
   function provider:RefreshAllData()
+    -- Never in combat: adding pins makes the map call SetPassThroughButtons, which is blocked in combat, and the
+    -- taint then blocks the Blizzard UI ("Druid Kit has been blocked...", taint.log 1 Dec). After the fight.
+    if InCombatLockdown() then pinsPending = true return end
     self:RemoveAllData()
     local map = self:GetMap()
     local cur = map:GetMapID()
@@ -302,7 +306,21 @@ local function addWorldMapProvider()
   end
   WorldMapFrame:AddDataProvider(provider)
 end
-DruidKit_RefreshMapPins = function() if provider then pcall(provider.RefreshAllData, provider) end end
+DruidKit_RefreshMapPins = function()
+  if not provider then return end
+  if InCombatLockdown() then pinsPending = true return end
+  if WorldMapFrame and WorldMapFrame.IsShown and not WorldMapFrame:IsShown() then pinsPending = true return end  -- on open
+  pinsPending = false
+  pcall(provider.RefreshAllData, provider)
+end
+do
+  local f = CreateFrame("Frame")
+  f:RegisterEvent("PLAYER_REGEN_ENABLED")
+  f:SetScript("OnEvent", function() if pinsPending then DruidKit_RefreshMapPins() end end)
+  if WorldMapFrame and WorldMapFrame.HookScript then
+    WorldMapFrame:HookScript("OnShow", function() if pinsPending then DruidKit_RefreshMapPins() end end)
+  end
+end
 
 -- Minimap --------------------------------------------------------------------------
 local OUTDOOR = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 }
