@@ -104,6 +104,7 @@ class PadMap:
     labels: dict[int, str] = field(default_factory=dict)
     aspect: float | None = None
     saved_at: int = 0
+    talents: dict = field(default_factory=dict)
 
     @classmethod
     def from_db(cls, db: dict) -> PadMap:
@@ -127,6 +128,8 @@ class PadMap:
         for k, v in (pad.get("labels") or {}).items():
             if isinstance(k, int) and isinstance(v, str):
                 pm.labels[k] = v
+        if isinstance(pad.get("talents"), dict):
+            pm.talents = pad["talents"]
         return pm
 
     @classmethod
@@ -200,8 +203,66 @@ def say_pressed(pm: PadMap, it: Item) -> str:
 
 MAC_TILES = {"mac:restart": "Restart DruidPad on the Mac"}  # tiles for DruidPad itself, not WoW keys
 
+# Slash commands the phone can run (player, 1 Dec: typing /reload and /dk ... is annoying). Only these: Druid Kit's
+# chat key opens an empty chat box, DruidPad pastes the command and presses Enter. id -> (label, command, confirm)
+COMMANDS = {
+    "reload": ("Reload UI", "/reload", True),
+    "keys": ("Phone keys (after an update)", "/dk pad keys", False),
+    "dpad": ("Controller buttons", "/dk pad dpad", False),
+    "newspells": ("New spells onto bars", "/dk newspells", False),
+    "talent": ("Next talent", "/dk talent", False),
+    "bags": ("Bag check", "/dk bags", False),
+    "test": ("Phone key test", "/dk pad test", False),
+    "mats": ("Bank herbs and mats", "/dk bank mats on", False),
+}
+
+
+def talent_timeline(t: dict, limit: int = 40) -> dict | None:
+    """The talent plan as a timeline: which point at which level. From the save's pad.talents (Druid Kit reads your
+    tree at /reload): points you can spend now come first, then one per level."""
+    if not t:
+        return None
+    lvl, unspent = int(t.get("level") or 0), int(t.get("unspent") or 0)
+    done, rows, k = [], [], 0
+    for e in as_list(t.get("plan")):
+        if not isinstance(e, dict) or not e.get("name"):
+            continue
+        have, mx = int(e.get("have") or 0), int(e.get("max") or 0)
+        target = min(int(e.get("target") or 0), mx or int(e.get("target") or 0))
+        if have >= target:
+            done.append(f"{e['name']} {have}/{mx or target}")
+            continue
+        for r in range(have + 1, target + 1):
+            level = lvl if k < unspent else lvl + (k - unspent + 1)
+            if level > 60 or len(rows) >= limit:
+                break
+            rows.append(
+                {
+                    "level": level,
+                    "name": e["name"],
+                    "rank": f"{r}/{mx or target}",
+                    "tree": e.get("tab") or "",
+                    "now": k < unspent,
+                }
+            )
+            k += 1
+    return {"level": lvl, "unspent": unspent, "spent": int(t.get("spent") or 0), "done": done, "rows": rows}
+
 
 def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
+    if tid.startswith("cmd:") and tid[4:] in COMMANDS:
+        label, _, confirm = COMMANDS[tid[4:]]
+        ok = bool((pm.items.get("chat:cmd") or Item(id="", kind="")).key)
+        return {
+            "id": tid,
+            "label": label,
+            "forms": [],
+            "key": "" if ok else "no key in game",
+            "live": False,
+            "ok": ok,
+            "main": False,
+            "confirm": confirm,
+        }
     if tid in MAC_TILES:
         return {
             "id": tid,
@@ -242,6 +303,8 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
     out = {"page": page, "kind": spec.get("kind", "tiles"), "zones": {}}
     for zone, rows in spec.get("zones", {}).items():
         out["zones"][zone] = [[tile(pm, t, t == main) for t in row] for row in rows]
+    if out["kind"] == "talents":
+        out["talents"] = talent_timeline(pm.talents)
     if out["kind"] == "party":
         out["cards"] = [party_row(pm, c) for c in pm.cards() if c.r[2] > 0 and c.r[3] > 0]
     pid = spec.get("panel")  # a Druid Kit panel shown live on this page (Options: the status line)
@@ -255,7 +318,7 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         out["channels"] = [{"id": "here", "label": "Open box", "ok": True}] + [
             {"id": i.id.split(":", 1)[1], "label": i.label or "", "ok": bool(i.key)}
             for i in pm.items.values()
-            if i.kind == "chat"
+            if i.kind == "chat" and i.id != "chat:cmd"  # the command key runs the Options page's commands only
         ]
     if out["kind"] == "kit":
         kit = [i for i in pm.items.values() if i.kind == "kit"]

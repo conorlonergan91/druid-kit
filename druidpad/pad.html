@@ -39,6 +39,15 @@
     overflow: hidden; display: flex; flex-direction: column; text-align: center; }
   .b .pic { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   .b canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #talents { display: flex; flex-direction: column; gap: 6px; padding: 8px 4px; overflow-y: auto; height: 100%; box-sizing: border-box; }
+  #talents .thead { font-size: 16px; font-weight: 700; color: var(--gold); padding: 4px 2px; }
+  #talents .trow { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px;
+    border: 2px solid var(--bark); background: #141a12; font-size: 18px; }
+  #talents .trow.now { border-color: var(--leaf); box-shadow: 0 0 0 2px var(--leaf) inset; }
+  #talents .tl { width: 64px; font-weight: 700; color: var(--gold); }
+  #talents .tn { flex: 1; font-weight: 700; }
+  #talents .tt { opacity: .7; font-size: 14px; }
+  #talents .hint, #chat .hint { font-size: 13px; opacity: .75; }
   #chat { display: flex; flex-direction: column; gap: 10px; padding: 10px 4px; height: 100%; box-sizing: border-box; }
   #chat input { font-size: 20px; padding: 12px; border-radius: 10px; border: 2px solid var(--bark);
     background: #0d0d0d; color: #f2e6c9; width: 100%; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
@@ -126,6 +135,7 @@ function tileEl(t, extraCls) {
     }
     if (b.armed) { clearTimeout(b.disarm); b.armed = false; b.classList.remove("arm"); l.textContent = t.label || "?"; }
     if (t.id === "mac:restart") return restartMac(b);
+    if (t.id.startsWith("cmd:")) return runCommand(b, t.id.slice(4), t.label);
     press(b, { id: t.id });
   });
   return b;
@@ -182,6 +192,26 @@ function render() {
     }
     if (!view.cards.length) list.appendChild(el("div", "waiting", "No party cards saved yet: join a party (or /dk party test), then /reload"));
     body.appendChild(list);
+  } else if (view.kind === "talents") {   // the talent plan as a timeline: what to take at which level
+    const t = view.talents;
+    const box = el("div"); box.id = "talents";
+    if (!t) {
+      box.appendChild(el("div", "hint", "No talent data yet: /reload in WoW (Druid Kit reads your tree then)."));
+    } else {
+      box.appendChild(el("div", "thead", "Level " + t.level + " · " + t.spent + " points spent · "
+        + (t.unspent ? t.unspent + " to spend now" : "next point at level " + (t.level + 1))));
+      for (const r of t.rows) {
+        const row = el("div", "trow" + (r.now ? " now" : ""));
+        row.appendChild(el("div", "tl", r.now ? "Now" : "Lv " + r.level));
+        row.appendChild(el("div", "tn", r.name + " " + r.rank));
+        row.appendChild(el("div", "tt", r.tree));
+        box.appendChild(row);
+      }
+      if (!t.rows.length) box.appendChild(el("div", "hint", "Plan complete."));
+      if (t.done.length) box.appendChild(el("div", "hint", "Done: " + t.done.join(", ")));
+      box.appendChild(el("div", "hint", "Press N in WoW, click the talent, then Accept. Updates at each /reload."));
+    }
+    body.appendChild(box);
   } else if (view.kind === "chat") {   // say something in game: type or dictate (the keyboard's mic), then Send
     const box = el("div"); box.id = "chat";
     const input = el("input"); input.type = "text"; input.maxLength = 250; input.autocomplete = "off";
@@ -378,6 +408,18 @@ async function go(p) {
 
 // DruidPad restarts (button, menu, or by itself after an update): wait for it, then load the new page
 let version = null;
+// Options page commands (/reload, /dk ...): DruidPad opens WoW's chat box, pastes the command and presses Enter
+async function runCommand(b, id, label) {
+  b.classList.add("down"); setTimeout(() => b.classList.remove("down"), 150);
+  try {
+    const r = await fetch("/chat" + q(), { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: id }) });
+    const j = await r.json();
+    sayUntil = Date.now() + 2500;
+    setStatus(j.ok ? "did" : "bad", j.ok ? (j.what || label) : (j.why || "Not sent"));
+  } catch (_) { setStatus("bad", "Mac not reachable"); }
+}
+
 async function restartMac(b) {
   try { await fetch("/restart" + q(), { method: "POST", body: "{}" }); } catch (_) {}
   sayUntil = Date.now() + 8000; setStatus("did", "Restarting DruidPad on the Mac…");

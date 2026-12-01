@@ -31,7 +31,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from macos import DrySender, NoCapture, Presser  # noqa: E402
-from padmap import PadMap, find_saved, load_layout, page_view, press_target, say_pressed, sprite_plan  # noqa: E402
+from padmap import (  # noqa: E402
+    COMMANDS,
+    PadMap,
+    find_saved,
+    load_layout,
+    page_view,
+    press_target,
+    say_pressed,
+    sprite_plan,
+)
 
 MAX_FPS = 12
 
@@ -215,6 +224,15 @@ def make_handler(state, presser, capture, token, restart=None):
                     raise ValueError
             except ValueError:
                 return self._send(400, "{}")
+            if path == "/chat" and req.get("command"):  # a fixed command from the Options page, never free text
+                c = COMMANDS.get(str(req.get("command")))
+                ch = state.pm.items.get("chat:cmd")
+                if not c or not ch or not ch.key:
+                    why = "unknown command" if not c else "no command key in game yet: /dk pad keys"
+                    return self._send(200, json.dumps({"ok": False, "why": why}))
+                ok = presser.say(ch.key, c[1])
+                why = "" if ok else "WoW is not the front window"
+                return self._send(200, json.dumps({"ok": ok, "what": f"{c[0]} ({c[1]})", "why": why}))
             if path == "/chat":
                 ch = state.pm.items.get(f"chat:{req.get('channel', '')}")
                 text = clean_chat(req.get("text"))

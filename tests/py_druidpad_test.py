@@ -172,7 +172,7 @@ r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
 v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
 check(
-    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "utility", "kit", "chat", "options"],
+    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "talents", "utility", "kit", "chat", "options"],
     "pages for the tabs",
     v["pages"],
 )
@@ -271,5 +271,32 @@ check(
     pr.paste("LF tank for SFK") and ds.log[-3:] == ["down META-V", "up META-V", "clip 'your clipboard'"],
     "open box: paste only, no Enter",
     ds.log,
+)
+# talents timeline: points to spend now first, then one per level; the plan's done entries listed apart
+from padmap import COMMANDS, talent_timeline  # noqa: E402
+
+tl = talent_timeline(
+    {
+        "level": 30,
+        "unspent": 1,
+        "spent": 20,
+        "plan": [
+            {"name": "Ferocity", "have": 5, "target": 5, "max": 5, "tab": "Feral"},
+            {"name": "Blood Frenzy", "have": 0, "target": 2, "max": 2, "tab": "Feral"},
+            {"name": "Leader of the Pack", "have": 0, "target": 1, "max": 1, "tab": "Feral"},
+        ],
+    }
+)
+check(
+    [(r["level"], r["name"], r["rank"], r["now"]) for r in tl["rows"]]
+    == [(30, "Blood Frenzy", "1/2", True), (31, "Blood Frenzy", "2/2", False), (32, "Leader of the Pack", "1/1", False)]
+    and tl["done"] == ["Ferocity 5/5"],
+    "talent timeline",
+    tl,
+)
+check(talent_timeline({}) is None, "no talent data: none")
+check(
+    COMMANDS["reload"][1] == "/reload" and all(c[1].startswith("/") for c in COMMANDS.values()),
+    "commands are slash commands",
 )
 done("py_druidpad_test")

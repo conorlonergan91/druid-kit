@@ -78,6 +78,10 @@
         ]
       }
     },
+    "talents": {
+      "title": "Talents",
+      "kind": "talents"
+    },
     "utility": {
       "title": "Utility",
       "zones": {
@@ -146,6 +150,18 @@
             "opt:rolloff",
             "opt:reload",
             "mac:restart"
+          ],
+          [
+            "cmd:talent",
+            "cmd:newspells",
+            "cmd:dpad",
+            "cmd:keys"
+          ],
+          [
+            "cmd:bags",
+            "cmd:mats",
+            "cmd:test",
+            "cmd:reload"
           ]
         ]
       }
