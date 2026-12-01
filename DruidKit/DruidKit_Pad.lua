@@ -1017,6 +1017,7 @@ local function gpSlots(bars, first)
     out[d] = gpAction(_G[GP .. bar .. "ActionButton" .. i]) or (first and (first + i - 1))
   end
   out.x = gpAction(_G[GP .. bar .. "ActionButton6"]) or (first and (first + 5))   -- top face button (X on a Joy-Con)
+  out.b = gpAction(_G[GP .. bar .. "ActionButton8"]) or (first and (first + 7))   -- bottom face button (B on a Joy-Con)
   return out
 end
 local function spellIdOnBars(name)   -- the rank you use: the one already on a bar
@@ -1129,60 +1130,87 @@ function DruidKit_PadDpad(auto)
       end
     end
   end
-  -- ZR + X (the top face button): Druid Kit's bag check, as a macro (the Gamepad UI's radial menu can't take addon entries)
-  local bagNote
-  do
-    local slot = zr.x
-    local MNAME = "DK Bags"
-    if not slot then
-      bagNote = nil
-    elseif not (GetMacroIndexByName and CreateMacro and PickupMacro) then
-      bagNote = "bag check: this client can't make macros"
-    else
-      local idx = try(GetMacroIndexByName, MNAME) or 0
-      if idx == 0 then
-        for _, icon in ipairs({ "INV_Misc_Bag_08", 134400 }) do
-          idx = try(CreateMacro, MNAME, icon, "/dk bags", nil) or try(GetMacroIndexByName, MNAME) or 0
-          if idx == 0 then idx = try(CreateMacro, MNAME, icon, "/dk bags", true) or try(GetMacroIndexByName, MNAME) or 0 end
-          if idx > 0 then break end
-        end
-      end
-      if idx == 0 then
-        bagNote = "bag check: couldn't make the macro (macro list full? Esc > Macros, delete one, then /dk pad dpad)"
-      else
-        local kind, id
-        if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot)
-        else kind, id = try(GetActionInfo, slot) end
-        if plain(kind) == "macro" and plain(id) == idx then
-          bagNote = nil   -- already there
-        elseif auto and try(HasAction, slot) then
-          bagNote = nil   -- auto never moves what's there
-        else
-          if ClearCursor then ClearCursor() end
-          if try(HasAction, slot) then   -- make room, as for the d-pad
-            local have = actionLabel(slot)
-            PickupAction(slot)
-            local to = freeSlot(taken)
-            if to then PlaceAction(to); moved[#moved + 1] = (have or "something") .. " to slot " .. to end
-            if ClearCursor then ClearCursor() end
-          end
-          try(PickupMacro, idx)
-          if cursorHas() then PlaceAction(slot); done[#done + 1] = "bag check (ZR + X)"
-          else bagNote = "bag check: couldn't pick up the DK Bags macro" end
-          if ClearCursor then ClearCursor() end
-        end
+  -- Macros on ZR + face buttons (the Gamepad UI's radial menu can't take addon entries):
+  -- ZR + X (top) = Druid Kit's bag check, ZR + B (bottom) = sit (player, 1 Dec).
+  local notes = {}
+  local function placeMacro(slot, mname, icons, body, what)
+    if not slot then return end
+    if not (GetMacroIndexByName and CreateMacro and PickupMacro) then notes[#notes + 1] = what .. ": this client can't make macros" return end
+    local idx = try(GetMacroIndexByName, mname) or 0
+    if idx == 0 then
+      for _, icon in ipairs(icons) do
+        idx = try(CreateMacro, mname, icon, body, nil) or try(GetMacroIndexByName, mname) or 0
+        if idx == 0 then idx = try(CreateMacro, mname, icon, body, true) or try(GetMacroIndexByName, mname) or 0 end
+        if idx > 0 then break end
       end
     end
+    if idx == 0 then
+      notes[#notes + 1] = what .. ": couldn't make the macro (macro list full? Esc > Macros, delete one, then /dk pad dpad)"
+      return
+    end
+    local kind, id
+    if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot)
+    else kind, id = try(GetActionInfo, slot) end
+    if plain(kind) == "macro" and plain(id) == idx then return end   -- already there
+    if auto and try(HasAction, slot) then return end                  -- auto never moves what's there
+    if ClearCursor then ClearCursor() end
+    if try(HasAction, slot) then   -- make room, as for the d-pad
+      local have = actionLabel(slot)
+      PickupAction(slot)
+      local to = freeSlot(taken)
+      if to then PlaceAction(to); moved[#moved + 1] = (have or "something") .. " to slot " .. to end
+      if ClearCursor then ClearCursor() end
+    end
+    try(PickupMacro, idx)
+    if cursorHas() then PlaceAction(slot); done[#done + 1] = what
+    else notes[#notes + 1] = what .. ": couldn't pick up the " .. mname .. " macro" end
+    if ClearCursor then ClearCursor() end
   end
+  placeMacro(zr.x, "DK Bags", { "INV_Misc_Bag_08", 134400 }, "/dk bags", "bag check (ZR + X)")
+  placeMacro(zr.b, "DK Sit", { "Spell_Nature_Sleep", "INV_Misc_QuestionMark", 134400 }, "/sit", "sit (ZR + B)")
+  local bagNote = #notes > 0 and table.concat(notes, "; ") or nil
   if auto then   -- quiet: one line only when this form's buttons got something
     if #done > 0 then say("controller, this form: " .. table.concat(done, ", ") .. ".") end
     return
   end
-  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check. "
+  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check; ZR + B: sit. "
     .. "Placed %d%s. Each form has its own controller buttons: they fill in as you shift."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
   if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
   if bagNote then say(bagNote .. ".") end
   if #missing > 0 then say("not placed (none known or in your bags): " .. table.concat(missing, ", ") .. ". /dk pad dpad again once you have them.") end
+end
+
+-- /dk pad test: what the phone's main bar keys cast right now (form, page, slot, spell), and for the next 10 minutes
+-- one chat line per phone tap on them. For checking taps like Dash in Cat Form.
+local traceUntil = 0
+local function padTest()
+  local head = _G.DruidKitPadBarHeader
+  local fp = formPage()
+  say(("form page %d (%s); bar driver page %s."):format(fp, ({ [0] = "caster", [72] = "Cat", [84] = "Prowl", [96] = "Bear", [108] = "Moonkin" })[fp] or "?",
+    tostring(head and head:GetAttribute("state-page") or "none")))
+  local parts = {}
+  for n = 1, #BAR_KEYS do
+    local b = _G[barName(n)]
+    local a = b and tonumber(b:GetAttribute("action"))
+    local key = GetBindingKey and GetBindingKey(barBinding(n))
+    parts[#parts + 1] = ("%d:%s%s"):format(n, a and (tostring(a) .. " " .. (actionLabel(a) or "empty")) or "?", key and "" or " (no key)")
+  end
+  say("phone keys: " .. table.concat(parts, ", ") .. ".")
+  traceUntil = (GetTime and GetTime() or 0) + 600
+  if not head or not head.traced then
+    for n = 1, #BAR_KEYS do
+      local b = _G[barName(n)]
+      if b and b.HookScript then
+        b:HookScript("PostClick", function(self, button, down)
+          if (GetTime and GetTime() or 0) > traceUntil then return end
+          local a = tonumber(self:GetAttribute("action"))
+          say(("phone key %d %s: slot %s, %s."):format(n, down and "down" or "up", tostring(a), a and (actionLabel(a) or "empty") or "?"))
+        end)
+      end
+    end
+    if head then head.traced = true end
+  end
+  say("tap keys on the phone now: each tap shows here for 10 minutes.")
 end
 
 -- Command ---------------------------------------------------------------------------------
@@ -1192,6 +1220,7 @@ function DruidKit_PadCommand(arg)
   elseif a == "status" then statusCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "bar" then barCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "dpad" then DruidKit_PadDpad()
+  elseif a == "test" then padTest()
   elseif a == "corner" then cornerCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
