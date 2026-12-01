@@ -32,7 +32,9 @@ sys.path.insert(0, HERE)
 
 from macos import DrySender, NoCapture, Presser  # noqa: E402
 from padmap import (  # noqa: E402
+    CHANNELS,
     COMMANDS,
+    OPEN_CHAT_KEY,
     PadMap,
     find_saved,
     load_layout,
@@ -224,33 +226,28 @@ def make_handler(state, presser, capture, token, restart=None):
                     raise ValueError
             except ValueError:
                 return self._send(400, "{}")
-            if path == "/chat" and req.get("command"):  # a fixed command from the Options page, never free text
-                c = COMMANDS.get(str(req.get("command")))
-                ch = state.pm.items.get("chat:cmd")
-                if not c or not ch or not ch.key:
-                    why = "unknown command" if not c else "no command key in game yet: /dk pad keys"
-                    return self._send(200, json.dumps({"ok": False, "why": why}))
-                ok = presser.say(ch.key, c[1])
-                why = "" if ok else "WoW is not the front window"
-                return self._send(200, json.dumps({"ok": ok, "what": f"{c[0]} ({c[1]})", "why": why}))
             if path == "/chat":
-                ch = state.pm.items.get(f"chat:{req.get('channel', '')}")
-                text = clean_chat(req.get("text"))
-                if text.startswith("/") and req.get("channel") != "here":  # you typed a command: run it, don't say it
-                    ch = state.pm.items.get("chat:cmd") or ch
-                if req.get("channel") == "here":  # into the text box that's open, whatever it is: paste only
+                if req.get("command"):  # a fixed command from the Options page
+                    c = COMMANDS.get(str(req.get("command")))
+                    if not c:
+                        return self._send(200, json.dumps({"ok": False, "why": "unknown command"}))
+                    label, text, channel = f"{c[0]} ({c[1]})", c[1], "cmd"
+                else:
+                    channel = str(req.get("channel", ""))
+                    text = clean_chat(req.get("text"))
                     if not text:
                         return self._send(200, json.dumps({"ok": False, "why": "nothing to type"}))
-                    ok = presser.paste(text)
-                    why = "" if ok else "WoW is not the front window"
-                    return self._send(200, json.dumps({"ok": ok, "what": f"Typed: {text}", "why": why}))
-                if not ch or not ch.key:
-                    return self._send(200, json.dumps({"ok": False, "why": "no chat keys in game yet: /dk pad keys"}))
-                if not text:
-                    return self._send(200, json.dumps({"ok": False, "why": "nothing to say"}))
-                ok = presser.say(ch.key, text)
+                    if channel not in CHANNELS:
+                        return self._send(200, json.dumps({"ok": False, "why": "unknown channel"}))
+                    label = f"{CHANNELS[channel][0]}: {text}"
+                if channel == "here":  # into the text box that's open, whatever it is: paste only
+                    ok, label = presser.paste(text), f"Typed: {text}"
+                else:
+                    if channel != "cmd" and not text.startswith("/"):  # a typed /command runs as a command
+                        text = CHANNELS[channel][1] + text
+                    ok = presser.say(OPEN_CHAT_KEY, text)
                 why = "" if ok else "WoW is not the front window"
-                return self._send(200, json.dumps({"ok": ok, "what": f"{ch.label}: {text}", "why": why}))
+                return self._send(200, json.dumps({"ok": ok, "what": label, "why": why}))
             it = press_target(state.pm, req)
             if not it:
                 return self._send(200, json.dumps({"ok": False, "why": "nothing there"}))

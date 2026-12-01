@@ -153,7 +153,12 @@ def post(path, body):
 
 
 r = post("/chat?t=tok", {"channel": "party", "text": "hi"})
-check(r.get("ok") is False and "/dk pad keys" in r.get("why", ""), "no chat keys saved: the phone says how", r)
+check(r.get("ok") and r.get("what") == "Party: hi", "chat needs no Druid Kit key (WoW's Enter opens it)", r)
+check(
+    sender.log[:2] == ["down ENTER", "up ENTER"] and "clip '/p hi'" in sender.log,
+    "Enter, then the channel + text",
+    sender.log,
+)
 r = post("/chat?t=tok", {"channel": "here", "text": "hello"})
 check(r.get("ok") and r.get("what") == "Typed: hello", "open box works without Druid Kit keys", r)
 sender.log.clear()
@@ -303,5 +308,5 @@ from pathlib import Path  # noqa: E402
 
 import druidpad as _dp  # noqa: E402
 
-check('if text.startswith("/")' in Path(_dp.__file__).read_text(), "a typed /command runs as a command")
+check('not text.startswith("/")' in Path(_dp.__file__).read_text(), "a typed /command runs as a command")
 done("py_druidpad_test")

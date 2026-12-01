@@ -217,6 +217,19 @@ COMMANDS = {
 }
 
 
+# Chat: WoW's own Enter key opens the chat box (Blizzard's binding). An addon opening it taints the chat and, through
+# it, the Gamepad UI ("Druid Kit has been blocked from an action only available to the Blizzard UI", 1 Dec).
+# DruidPad pastes the channel + text, then presses Enter.
+OPEN_CHAT_KEY = "ENTER"
+CHANNELS = {
+    "here": ("Open box", None),  # paste into the text box that's open, no Enter
+    "say": ("Say", "/s "),
+    "party": ("Party", "/p "),
+    "guild": ("Guild", "/g "),
+    "reply": ("Reply", "/r "),
+}
+
+
 def talent_timeline(t: dict, limit: int = 40) -> dict | None:
     """The talent plan as a timeline: which point at which level. From the save's pad.talents (Druid Kit reads your
     tree at /reload): points you can spend now come first, then one per level."""
@@ -252,14 +265,13 @@ def talent_timeline(t: dict, limit: int = 40) -> dict | None:
 def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
     if tid.startswith("cmd:") and tid[4:] in COMMANDS:
         label, _, confirm = COMMANDS[tid[4:]]
-        ok = bool((pm.items.get("chat:cmd") or Item(id="", kind="")).key)
         return {
             "id": tid,
             "label": label,
             "forms": [],
-            "key": "" if ok else "no key in game",
+            "key": "",
             "live": False,
-            "ok": ok,
+            "ok": True,
             "main": False,
             "confirm": confirm,
         }
@@ -314,12 +326,8 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         out["panel"] = {"id": pid, "aspect": _aspect(pm, panel.r), "height": height, "label": panel.label or ""}
     elif pid:  # not on screen at the last /reload: the phone says so
         out["panel"] = {"id": pid, "aspect": 0, "height": height, "label": "Steps" if pid == "panel:steps" else ""}
-    if out["kind"] == "chat":  # the channels Druid Kit can open the chat box on (keys from /dk pad keys)
-        out["channels"] = [{"id": "here", "label": "Open box", "ok": True}] + [
-            {"id": i.id.split(":", 1)[1], "label": i.label or "", "ok": bool(i.key)}
-            for i in pm.items.values()
-            if i.kind == "chat" and i.id != "chat:cmd"  # the command key runs the Options page's commands only
-        ]
+    if out["kind"] == "chat":  # the channels (WoW's own Enter opens the chat box: no Druid Kit key needed)
+        out["channels"] = [{"id": c, "label": CHANNELS[c][0], "ok": True} for c in CHANNELS]
     if out["kind"] == "kit":
         kit = [i for i in pm.items.values() if i.kind == "kit"]
         order = layout.get("kit_order", [])

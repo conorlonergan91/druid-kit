@@ -149,7 +149,7 @@ class Presser:
         return True
 
     def say(self, open_key, text):
-        """Chat from the phone: Druid Kit's key opens the chat box on a channel, the text goes in by paste (Cmd+V,
+        """Chat from the phone: WoW's Enter key opens the chat box, the text goes in by paste (Cmd+V,
         never typed key by key: if the box isn't open a paste does nothing in the game) and Enter sends it. Your
         clipboard is put back afterwards. Only while WoW is the front window."""
         if not parse_key(open_key) or not text:
@@ -160,7 +160,7 @@ class Presser:
             old = self.sender.get_clip()
             try:
                 self._press(open_key)
-                time.sleep(0.35)  # Druid Kit tidies the box 0.05 s after it opens (a stray "/" from the key)
+                time.sleep(0.3)
                 self.sender.set_clip(text)
                 time.sleep(0.05)
                 self._press("META-V")
