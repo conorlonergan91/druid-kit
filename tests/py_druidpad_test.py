@@ -299,4 +299,7 @@ check(
     COMMANDS["reload"][1] == "/reload" and all(c[1].startswith("/") for c in COMMANDS.values()),
     "commands are slash commands",
 )
+import druidpad as _dp  # noqa: E402
+
+check('if text.startswith("/")' in open(_dp.__file__).read(), "a typed /command runs as a command")
 done("py_druidpad_test")

@@ -244,7 +244,8 @@ function render() {
     box.appendChild(input); box.appendChild(chans);
     box.appendChild(el("div", "hint", (view.channels || []).length
       ? "Open box: into whatever text box is open in WoW (group finder note, search, chat), no Enter. Say, Party, "
-        + "Guild and Reply open the chat and send it. WoW must be the front window."
+        + "Guild and Reply open the chat and send it; a line starting with / runs as a command (/reload, /dk ...). "
+        + "WoW must be the front window."
       : "No chat keys in the game yet: /dk pad keys in WoW, then /reload."));
     body.appendChild(box);
   } else {

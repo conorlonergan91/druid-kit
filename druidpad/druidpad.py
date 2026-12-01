@@ -236,6 +236,8 @@ def make_handler(state, presser, capture, token, restart=None):
             if path == "/chat":
                 ch = state.pm.items.get(f"chat:{req.get('channel', '')}")
                 text = clean_chat(req.get("text"))
+                if text.startswith("/") and req.get("channel") != "here":  # you typed a command: run it, don't say it
+                    ch = state.pm.items.get("chat:cmd") or ch
                 if req.get("channel") == "here":  # into the text box that's open, whatever it is: paste only
                     if not text:
                         return self._send(200, json.dumps({"ok": False, "why": "nothing to type"}))
