@@ -242,8 +242,10 @@ def talent_timeline(t: dict, limit: int = 40) -> dict | None:
             continue
         have, mx = int(e.get("have") or 0), int(e.get("max") or 0)
         target = min(int(e.get("target") or 0), mx or int(e.get("target") or 0))
-        if have >= target:
-            done.append(f"{e['name']} {have}/{mx or target}")
+        if have >= target:  # one entry per point in the order: a talent shows once, at its current rank
+            label = f"{e['name']} {have}/{mx or target}"
+            if label not in done:
+                done.append(label)
             continue
         for r in range(have + 1, target + 1):
             level = lvl if k < unspent else lvl + (k - unspent + 1)

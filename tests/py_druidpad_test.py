@@ -300,6 +300,21 @@ check(
     tl,
 )
 check(talent_timeline({}) is None, "no talent data: none")
+tl2 = talent_timeline(
+    {
+        "level": 30,
+        "unspent": 0,
+        "spent": 21,
+        "plan": [
+            {"name": "Furor", "have": 3, "target": 1, "max": 5},
+            {"name": "Furor", "have": 3, "target": 3, "max": 5},
+            {"name": "Furor", "have": 3, "target": 4, "max": 5},
+        ],
+    }
+)
+check(
+    tl2["done"] == ["Furor 3/5"] and [r["rank"] for r in tl2["rows"]] == ["4/5"], "one point per entry: done once", tl2
+)
 check(
     COMMANDS["reload"][1] == "/reload" and all(c[1].startswith("/") for c in COMMANDS.values()),
     "commands are slash commands",
