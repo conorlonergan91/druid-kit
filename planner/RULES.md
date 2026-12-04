@@ -267,3 +267,13 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
   only as `party` steps with a group (v16).
 - Flights over the tram: the Stormwind <-> Ironforge gryphon when both paths are known (v11). One `fly` step may
   chain through known regular flight points (v11).
+
+## v20 — check how each quest starts and whether it can fail (3 Dec)
+- A giver in the data is not proof the quest is offered on talking. Before routing an `accept`, check the start condition:
+  escort/patrol events (Jungle Secrets 215: Private Thorsen offers it only after you save him from the Kurzen Agent ambush
+  on his patrol, ~40,8 STV), items that start quests, faction/rep, class, prerequisite chains.
+- Check whether a quest can fail: timers and "fail on death". QuestieDB has NO timer data, so absence of a timer proves
+  nothing: search a source. MacKreel's Moonshine 647 is timed (player, 3 Dec): route the delivery straight after the accept,
+  nothing in between.
+- Event-gated starts go in as optional `note` steps with how to trigger them, never as a blocking `accept`.
+- When the player says an NPC has no quest, look up the start condition before deciding the quest isn't in Forever.
