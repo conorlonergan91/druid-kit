@@ -23,3 +23,5 @@ tools: Bash, Read
 
 ## Output
 `APPROVED` or a numbered list of fixes with the agent that owns each.
+10. Requirements (RULES v20): every learn, use, buy or make step is possible at the player's level and skill when he
+   reaches it; anything unmet or unchecked is said in the step.

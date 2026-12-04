@@ -13,7 +13,7 @@ UISpecialFrames={}; SlashCmdList={}; DruidKitDB={}
 GetTime=function() return 1 end
 C_Timer={After=function(d,f) f() end, NewTicker=function() end}
 KNOWN={Wrath=true, Maul=true}
-IDS={Wrath=1,Moonfire=2,Bash=3,Maul=4,["Cure Poison"]=5}
+IDS={Wrath=1,Moonfire=2,Bash=3,Maul=4,["Abolish Poison"]=5}
 C_Spell={GetSpellInfo=function(n) return IDS[n] and {spellID=IDS[n]} end, PickupSpell=function(id) CUR=id end}
 C_SpellBook={IsSpellKnown=function(id) for n,i in pairs(IDS) do if i==id then return KNOWN[n] end end end}
 function GetCursorInfo() return CUR end
@@ -33,7 +33,7 @@ for _,f in ipairs(frames) do if f.on_OnEvent then ev=f break end end
 ev.on_OnEvent(ev,"ADDON_LOADED","DruidKit")
 ev.on_OnEvent(ev,"PLAYER_ENTERING_WORLD")
 first=DruidKitDB.knownSpells and DruidKitDB.knownSpells.Wrath
-KNOWN.Bash=true; KNOWN["Cure Poison"]=true
+KNOWN.Bash=true; KNOWN["Abolish Poison"]=true
 ev.on_OnEvent(ev,"LEARNED_SPELL_IN_TAB", 3)
 """)
 g = L.globals()
@@ -44,7 +44,7 @@ print([p for p in g.printed.values() if "new skill" in p])
 from expect import check, done
 
 placed = dict(g.PLACED)
-check(placed.get(62) == 5, "newly learned Cure Poison lands on its bottom-left slot", placed)
+check(placed.get(62) == 5, "newly learned Abolish Poison (Forever's poison cure) lands on its bottom-left slot", placed)
 check(placed.get(102) == 3, "newly learned Bash lands on bear key 6", placed)
 
 # /dk newspells: spells already known but never placed (layout gained them later) go onto their empty keys.

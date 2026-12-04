@@ -52,7 +52,7 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk pack [off]` | Dungeon packing in Bank check on or off. |
 | `/dk go` (`/dk goto`) | Open or close Go to. |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
-| `/dk party test\|on\|off\|size small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
+| `/dk party test\|on\|off\|size compact\|small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
 | `/dk pad keys` / `/dk pad save` / `/dk pad` / `/dk pad status on\|off\|reset` | DruidPad (iPhone pad): bind the party and Options keys (refused in combat, free keys only), note where every button is, pad status, the status line (mode, gear set worn, party view, auto-Greed). See DruidPad. |
 | `/dk catchup [LEVEL\|NAME]` | Catch-up target: a level, a friend or guild member by name, or blank for your highest friend. |
 | `/dk tracker on\|off`, `/dk hud on\|off`, `/dk rest on\|off` | Show or hide the helper panels. |
@@ -390,25 +390,32 @@ pins (bank, auction house, flight master, innkeeper, mailbox, Waylaid Crate camp
 
 ## Party view
 
-**Open:** shows by itself in a party (`/dk party on|off`). `/dk party test` shows a preview of 5 copies of you;
+**Open:** shows by itself in a party (`/dk party on|off`). `/dk party test` shows a preview of 5 copies of you; drag the title strip to move it (out of combat);
 `/dk unlock` lets you drag it.
 
 **What it does:** a card per person (you, party, pets): portrait, health and mana bars with numbers, your Rejuvenation
 and Regrowth timers, and up to 7 of your own healing buttons taken from your action bars (one click casts on that
 person, with the bar's cooldown). Clicking a card: left targets, right Rejuvenation, Shift Regrowth, Ctrl Healing
-Touch, Alt Cure Poison.
+Touch, Alt Abolish Poison.
 
 **Expected behaviour**
 
 - States are words: "LOW 42%" under 50%, "!! 25%" under 30% with a pulsing card, "DEAD", an "AGGRO" tag on a non-tank
   being hit, "TARGET" on your target. Out-of-range cards are dimmed.
 - Fix buttons on the portrait: `!` Mark of the Wild missing, `T` Thorns missing on whoever is tanking (each only once
-  you know the spell), `P` poison, `C` curse (both pulse), `R` dead (Revive, or Rebirth in combat).
+  you know the spell), `P` poison (Abolish Poison), `C` curse (both pulse), `R` dead (Revive, or Rebirth in combat).
 - Out of combat a fix button only takes clicks while it is shown. The game won't let that change mid-fight, so from the
   start of combat until it ends `P`, `C` and `R` take clicks even while faded: one that appears in combat works at
   once, and a click on a faded one tries the cure or Rebirth on that person (at worst a wasted cast or an error)
   instead of reaching the card. `!` and `T` keep their state for the fight: one that appears in combat becomes
   clickable when combat ends, and one that disappears stops taking clicks then.
+- `T` goes on the tank: the TANK role, or else the person the enemies have been hitting for 2 seconds in this fight
+  (it stays on them until another person takes over for 2 seconds, or the group changes).
+- `!` and `T` show only when you know the spell (read from your spellbook) and the buff is really missing: the person's buffs could all be read and none of them was the
+  buff for 1.5 seconds. A person out of sight, or buff names the game hides in combat, never show `!` or `T`.
+- Your Rejuvenation and Regrowth icons show the seconds left on the icon, also in combat (from the aura's duration
+  when the game hides the numbers), whether or not "countdown for cooldowns" is on in the game options. An icon stays up while its time hasn't run out, even if one read misses it,
+  and goes when it ends (at most 3 seconds later if its end time can't be read).
 - Which spells get buttons is read from your bars out of combat only.
 - `/dk party test`, `on`, `off` and `size` are refused in combat; `reset` moves it back when combat ends.
 - Cards are in one column (you on top), so it fits the left third of the screen with the middle clear.

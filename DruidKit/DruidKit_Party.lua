@@ -2,18 +2,18 @@
 -- A column of large cards (left side of the screen, movable). Each card has the person's
 -- portrait, a big health bar, and a row of YOUR healing buttons taken from your action bars:
 -- same icons, same cooldown sweep, and one click casts that spell on that person.
---   Card click: target · Right-click: Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison
+--   Card click: target · Right-click: Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison
 -- Accessibility: every alert is a word or letter, never colour alone.
 --   Poison / curse: big "P" / "C" button on the portrait pulses: click it to cure.
 --   Missing Mark of the Wild: "!" button on the portrait.  Aggro on a non-tank: "AGGRO" tag.
 --   Low health: "LOW 42%". Critical (under 30%): "!! 25%" and the whole card pulses white. Dead: "DEAD".
---   /dk party test · /dk party on|off · /dk party size small|normal|big · /dk unlock to move
+--   /dk party test · /dk party on|off · /dk party size compact|small|normal|big · drag the title strip to move
 
 local ORANGE, LEAF = { 1, 0.49, 0.04 }, { 0.5, 0.83, 0.36 }
 local PORTRAIT, BTN, BTN_GAP, MAX_BTNS = 84, 34, 3, 7
 local CARD_W = 12 + PORTRAIT + 8 + 12 + MAX_BTNS * BTN + (MAX_BTNS - 1) * BTN_GAP + 12
 local CARD_H, PET_H, GAP = 116, 20, 8
-local SIZES = { small = 0.8, normal = 1.0, big = 1.2 }
+local SIZES = { compact = 0.65, small = 0.8, normal = 1.0, big = 1.2 }
 local COLS, ROWS, HEADER_H = 1, 5, 26        -- one column (you on top) so it fits the left third at a readable size
 local BARK, GOLD = { 0.45, 0.32, 0.16 }, { 0.85, 0.68, 0.3 }
 local RESTO_BG = "Interface\\TalentFrame\\DruidRestoration-TopLeft"
@@ -27,6 +27,13 @@ local CRITICAL, LOW = 0.30, 0.50
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local function say(msg) print("|cff7fd35bDruid Kit:|r " .. msg) end
+-- The poison cure the player has: Forever replaced Cure Poison with Abolish Poison (spellbook, 22 Nov).
+local function POISON()
+  local ok, book = false, nil
+  if DruidKit_SpellbookNames then ok, book = pcall(DruidKit_SpellbookNames) end
+  if ok and type(book) == "table" and book["Cure Poison"] and not book["Abolish Poison"] then return "Cure Poison" end
+  return "Abolish Poison"
+end
 local seenErr = {}
 local function logErr(where, err)
   err = tostring(err)
@@ -65,6 +72,10 @@ local function healthFrac(unit)
 end
 
 local function knownSpell(name)
+  if DruidKit_SpellbookNames then
+    local ok, book = pcall(DruidKit_SpellbookNames)
+    if ok and type(book) == "table" and book[name] then return true end
+  end
   local id
   if C_Spell and C_Spell.GetSpellInfo then
     local info = try(C_Spell.GetSpellInfo, name)
@@ -86,6 +97,78 @@ local function auraByName(unit, name, filter)
     return try(C_UnitAuras.GetAuraDataBySpellName, unit, name, filter)
   end
 end
+
+-- Every helpful aura's name on the unit. readable = false when the unit is out of sight or any name is hidden
+-- (secret) in combat: then nobody can say a buff is missing.
+local function buffNames(unit)
+  local names = {}
+  if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return names, false end
+  if plain(try(UnitIsVisible, unit)) == false then return names, false end
+  for i = 1, 40 do
+    local a = try(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
+    if not a then break end
+    local n = plain(a.name)
+    if n then names[n] = true else return names, false end
+  end
+  return names, true
+end
+
+-- Is one of these buffs really missing? Yes only after a full, readable look found none of them for 1.5 s.
+local MISSING_AFTER = 1.5
+local function buffMissing(state, key, unit, list, names, readable)
+  for _, n in ipairs(list) do
+    if names[n] or auraByName(unit, n, "HELPFUL") then state[key] = nil; return false end
+  end
+  if not readable then return false end            -- can't tell: keep it hidden, don't start the clock
+  local now = GetTime()
+  state[key] = state[key] or now
+  return now - state[key] >= MISSING_AFTER
+end
+
+-- One of your HoT icons: shows the time left as a countdown, even when combat hides the numbers from addons.
+local HOT_GRACE = 3
+local function updateHot(ic, unit, spell)
+  local a = auraByName(unit, spell, "HELPFUL|PLAYER")
+  local now = GetTime()
+  if a then
+    ic.seen = now
+    ic.tex:SetTexture(plain(a.icon) or "Interface\\Icons\\Spell_Nature_Rejuvenation")
+    local shown = false
+    local id = plain(a.auraInstanceID)
+    if id and C_UnitAuras and C_UnitAuras.GetAuraDuration and ic.cd and ic.cd.SetCooldownFromDurationObject then
+      local d = try(C_UnitAuras.GetAuraDuration, unit, id)
+      if d and pcall(ic.cd.SetCooldownFromDurationObject, ic.cd, d) then shown = true end
+    end
+    local exp, dur = plain(a.expirationTime), plain(a.duration)
+    if exp and exp > 0 then ic.untilT = exp end
+    local cdNumbers = GetCVarBool and try(GetCVarBool, "countdownForCooldowns")
+    if shown and cdNumbers then
+      ic.txt:SetText("")                                   -- the game draws the numbers on the swipe
+    elseif shown and not (exp and exp > 0) then
+      -- hidden numbers: let the game print the seconds left from the duration object, if it can
+      local d = try(C_UnitAuras.GetAuraDuration, unit, id)
+      local rem = d and d.GetRemainingDuration and try(d.GetRemainingDuration, d)
+      if not (rem and pcall(ic.txt.SetFormattedText, ic.txt, "%.0f", rem)) then ic.txt:SetText("") end
+    elseif exp and exp > 0 then
+      ic.txt:SetText(math.max(0, math.floor(exp - now + 0.5)))
+      if dur and dur > 0 and ic.cd and ic.cd.SetCooldown then pcall(ic.cd.SetCooldown, ic.cd, exp - dur, dur) end
+    else
+      ic.txt:SetText("")
+    end
+    ic:Show()
+    return
+  end
+  -- not read this time: keep it up while we know it hasn't run out, or for a short gap
+  if ic.untilT and now < ic.untilT then
+    ic.txt:SetText(math.max(0, math.floor(ic.untilT - now + 0.5)))
+    return
+  end
+  if ic.seen and now - ic.seen < HOT_GRACE and not ic.untilT then return end
+  ic.untilT, ic.seen = nil, nil
+  ic:Hide()
+end
+DruidKitPartyAPI = DruidKitPartyAPI or {}
+DruidKitPartyAPI.buffMissing, DruidKitPartyAPI.updateHot, DruidKitPartyAPI.buffNames = buffMissing, updateHot, buffNames
 
 -- Action-bar helpers (read only: we never change your bars) -------------------------
 local function actionTexture(slot)
@@ -143,6 +226,9 @@ local function makeHot(parent, size)
   f:SetSize(size, size)
   f.edge = f:CreateTexture(nil, "BACKGROUND"); f.edge:SetPoint("TOPLEFT", -1, 1); f.edge:SetPoint("BOTTOMRIGHT", 1, -1); f.edge:SetColorTexture(0, 0, 0, 1)
   f.tex = f:CreateTexture(nil, "ARTWORK"); f.tex:SetAllPoints(); f.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  f.cd = CreateFrame("Cooldown", nil, f, "CooldownFrameTemplate"); f.cd:SetAllPoints()
+  if f.cd.SetHideCountdownNumbers then f.cd:SetHideCountdownNumbers(false) end
+  if f.cd.SetDrawEdge then f.cd:SetDrawEdge(false) end
   f.txt = text(f, 13); f.txt:SetPoint("BOTTOMRIGHT", 2, -1)
   f:Hide()
   return f
@@ -242,7 +328,7 @@ local function makeCard(i, unit)
   b:SetAttribute("type2", "spell");        b:SetAttribute("spell2", "Rejuvenation")
   b:SetAttribute("shift-type1", "spell");  b:SetAttribute("shift-spell1", "Regrowth")
   b:SetAttribute("ctrl-type1", "spell");   b:SetAttribute("ctrl-spell1", "Healing Touch")
-  b:SetAttribute("alt-type1", "spell");    b:SetAttribute("alt-spell1", "Cure Poison")
+  b:SetAttribute("alt-type1", "spell");    b:SetAttribute("alt-spell1", POISON())
   b.unit = unit
   -- Druid look: Restoration-tree artwork under a deep forest-green tint, bark-and-gold border.
   if b.SetBackdrop then
@@ -324,7 +410,7 @@ local function makeCard(i, unit)
   -- Secure buttons may only anchor to frames, not textures: place them on the card at the portrait's corners.
   local pTop = (CARD_H - PORTRAIT) / 2
   b.motw:SetPoint("TOPLEFT", b, "TOPLEFT", 16 - 6, -(pTop - 6))
-  b.cureP = makeFix(b, "Cure Poison", "Interface\\Icons\\Spell_Nature_NullifyPoison", "P", "Cure Poison")
+  b.cureP = makeFix(b, POISON(), "Interface\\Icons\\Spell_Nature_NullifyPoison", "P", POISON())
   b.cureP:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 16 - 6, pTop - 6)
   b.cureC = makeFix(b, "Remove Curse", "Interface\\Icons\\Spell_Holy_RemoveCurse", "C", "Remove Curse")
   b.cureC:SetPoint("BOTTOMRIGHT", b, "BOTTOMLEFT", 16 + PORTRAIT + 6, pTop - 6)
@@ -343,7 +429,7 @@ local function makeCard(i, unit)
   b:SetScript("OnEnter", function(s)
     GameTooltip_SetDefaultAnchor(GameTooltip, s)
     if UnitExists(s.unit) then pcall(GameTooltip.SetUnit, GameTooltip, s.unit) end
-    GameTooltip:AddLine("Buttons cast on this person. Card: right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison", 0.5, 0.83, 0.36, true)
+    GameTooltip:AddLine("Buttons cast on this person. Card: right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison", 0.5, 0.83, 0.36, true)
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -360,7 +446,7 @@ local function makePet(i, unit, owner)
   p:SetAttribute("type2", "spell"); p:SetAttribute("spell2", "Rejuvenation")
   p:SetAttribute("shift-type1", "spell");  p:SetAttribute("shift-spell1", "Regrowth")
   p:SetAttribute("ctrl-type1", "spell");   p:SetAttribute("ctrl-spell1", "Healing Touch")
-  p:SetAttribute("alt-type1", "spell");    p:SetAttribute("alt-spell1", "Cure Poison")
+  p:SetAttribute("alt-type1", "spell");    p:SetAttribute("alt-spell1", POISON())
   p.unit = unit
   p.hp = CreateFrame("StatusBar", nil, p); p.hp:SetAllPoints()
   p.hp:SetStatusBarTexture(BAR_TEX); p.hp:SetStatusBarColor(LEAF[1], LEAF[2], LEAF[3], 0.9)
@@ -388,7 +474,7 @@ local function makePet(i, unit, owner)
   p.tag = text(p.hp, 13); p.tag:SetPoint("RIGHT", -6 - #PET_SPELLS * PET_H, 0); p.tag:SetText("PET")
   p:SetScript("OnEnter", function(s)
     GameTooltip:SetOwner(s, "ANCHOR_TOP")
-    GameTooltip:AddLine("Pet: click to target · Right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison", 1, 1, 1, true)
+    GameTooltip:AddLine("Pet: click to target · Right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Abolish Poison", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   p:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -480,6 +566,26 @@ end
 
 local function part(fn, ...) local ok, err = pcall(fn, ...); if not ok then logErr("update", err) end return ok end
 
+-- Who is tanking: the TANK role, else whoever the enemies have been hitting for 2 s in this fight (kept until the
+-- group changes or another person takes over for 2 s), so T doesn't blink with every threat change.
+local TANK_AFTER = 2
+local function isTank(b, unit)
+  if plain(try(UnitGroupRolesAssigned, unit)) == "TANK" then return true end
+  local now = GetTime()
+  if (plain(try(UnitThreatSituation, unit)) or 0) >= 2 then
+    b.threatSince = b.threatSince or now
+    if now - b.threatSince >= TANK_AFTER then
+      for _, o in ipairs(cards) do if o ~= b then o.isTankNow = nil end end
+      b.isTankNow = true
+    end
+  else
+    b.threatSince = nil
+  end
+  return b.isTankNow == true
+end
+DruidKitPartyAPI = DruidKitPartyAPI or {}
+DruidKitPartyAPI.isTank, DruidKitPartyAPI.knownSpell = isTank, knownSpell
+
 local function updateCard(b)
   local unit = b.unit
   if not UnitExists(unit) then return end
@@ -518,25 +624,18 @@ local function updateCard(b)
   b:SetAlpha((unit ~= "player" and inRange == false) and 0.5 or 1)
 
   part(function()
-    for h, spell in ipairs(MY_HOTS) do
-      local a = auraByName(unit, spell, "HELPFUL|PLAYER")
-      local ic = b.hots[h]
-      if a then
-        ic.tex:SetTexture(plain(a.icon) or "Interface\\Icons\\Spell_Nature_Rejuvenation")
-        local exp = plain(a.expirationTime)
-        ic.txt:SetText(exp and exp > 0 and math.max(0, math.floor(exp - GetTime() + 0.5)) or "")
-        ic:Show()
-      else ic:Hide() end
-    end
+    for h, spell in ipairs(MY_HOTS) do updateHot(b.hots[h], unit, spell) end
   end)
 
   local poison, curse = false, false
   part(function()
+    b.miss = b.miss or {}
+    local names, readable = buffNames(unit)
     local knowsMotW = knownSpell("Mark of the Wild")
-    showFix(b.motw, knowsMotW and not dead and not auraByName(unit, "Mark of the Wild", "HELPFUL") and not auraByName(unit, "Gift of the Wild", "HELPFUL"), false)
+    showFix(b.motw, knowsMotW and not dead and buffMissing(b.miss, "motw", unit, { "Mark of the Wild", "Gift of the Wild" }, names, readable), false)
     local knowsThorns = knownSpell("Thorns")
-    local tanking = plain(try(UnitGroupRolesAssigned, unit)) == "TANK" or (plain(try(UnitThreatSituation, unit)) or 0) >= 2
-    showFix(b.thorns, knowsThorns and tanking and not dead and not auraByName(unit, "Thorns", "HELPFUL"), false)
+    local tanking = isTank(b, unit)
+    showFix(b.thorns, knowsThorns and tanking and not dead and buffMissing(b.miss, "thorns", unit, { "Thorns" }, names, readable), false)
     showFix(b.res, dead and unit ~= "player", true)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and not dead then
       for i = 1, 40 do
@@ -688,7 +787,19 @@ local function build()
   end
   local ic = hd:CreateTexture(nil, "ARTWORK"); ic:SetSize(16, 16); ic:SetPoint("LEFT", 8, 0); ic:SetTexture("Interface\\Icons\\Spell_Nature_Rejuvenation"); ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   local tt = text(hd, 13); tt:SetPoint("LEFT", ic, "RIGHT", 6, 0); tt:SetText("Party"); tt:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-  local hint = text(hd, 13); hint:SetPoint("RIGHT", -10, 0); hint:SetText("click a button to cast it on that person"); hint:SetTextColor(0.75, 0.75, 0.65)
+  local hint = text(hd, 13); hint:SetPoint("RIGHT", -10, 0); hint:SetText("drag here to move"); hint:SetTextColor(0.75, 0.75, 0.65)
+  -- Drag the title strip to move the view (22 Nov: it covered the chat). Out of combat only; the spot is saved.
+  hd:EnableMouse(true); hd:RegisterForDrag("LeftButton")
+  hd:SetScript("OnDragStart", function()
+    if InCombatLockdown() then say("move the party view after combat.") return end
+    container:StartMoving(); container.dragging = true
+  end)
+  hd:SetScript("OnDragStop", function()
+    if not container.dragging then return end
+    container:StopMovingOrSizing(); container.dragging = nil
+    if DruidKitPos then DruidKitPos.save(container, "party") end
+  end)
+  container.header = hd
   if DruidKitPos then DruidKitPos.place(container, "party") end
   container:SetMovable(true); container:SetClampedToScreen(true)
   container:Hide()
@@ -737,6 +848,7 @@ ev:SetScript("OnEvent", function(_, e, unit)
   if e == "PLAYER_REGEN_ENABLED" or e == "ACTIONBAR_SLOT_CHANGED" or e == "PLAYER_ENTERING_WORLD" then
     if slotsDirty then applySlots() end
   end
+  if e == "GROUP_ROSTER_UPDATE" then for _, b in ipairs(cards) do b.isTankNow, b.threatSince = nil, nil end end
   if e == "GROUP_ROSTER_UPDATE" or e == "UNIT_PORTRAIT_UPDATE" or e == "UNIT_MODEL_CHANGED" or e == "PLAYER_ENTERING_WORLD" then
     C_Timer.After(0.2, updatePortraits)
   end
@@ -768,6 +880,6 @@ function DruidKit_PartyCommand(arg)
   elseif a == "reset" then
     if DruidKitPos then DruidKitPos.reset("party") end
   else
-    say("/dk party test · on · off · size small|normal|big · reset")
+    say("/dk party test · on · off · size compact|small|normal|big · reset · drag the title strip to move")
   end
 end

@@ -114,6 +114,9 @@ local LAYOUT = {
   { slot = 102, spell = "Bash", melee = true },
   { slot = 103, spell = "Growl" },
   { slot = 104, spell = "Faerie Fire (Feral)" },
+  { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
+  { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
+  { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },
@@ -131,7 +134,7 @@ local LAYOUT = {
   { slot = 85,  spell = "Tiger's Fury" },
   -- bottom-left bar: R, then Shift+1..8
   { slot = 61,  spell = "Attack" },
-  { slot = 62,  spell = "Cure Poison" },         -- bottom-left, no key: click it
+  { slot = 62,  spell = "Abolish Poison" },      -- Forever has no Cure Poison; bottom-left, no key: click it
   { slot = 63,  spell = "Mark of the Wild" },
   { slot = 64,  spell = "Thorns" },
   { slot = 66,  item = 6948 },               -- Hearthstone
@@ -150,7 +153,7 @@ local LAYOUT_HEAL = {
   { slot = 4,  spell = "Healing Touch" },
   { slot = 1,  spell = "Swiftmend" },
   { slot = 5,  spell = "Wild Growth" },
-  { slot = 6,  spell = "Cure Poison" },
+  { slot = 6,  spell = "Abolish Poison" },
   { slot = 7,  spell = "Remove Curse" },
   { slot = 8,  spell = "Nature's Swiftness" },
   { slot = 9,  spell = "Rebirth" },
@@ -198,8 +201,45 @@ local function spellIDByName(name)
   end
 end
 
-local function isKnown(name)
+-- Names of every non-passive spell in your spellbook (General, Balance, Feral, Restoration tabs). The ID checks below
+-- can say "not known" for a spell you have (22 Nov: Cure Poison and Feral Charge were known but never placed).
+local function spellbookNames()
+  local set, order = {}, {}
+  local function add(name)
+    if type(name) == "string" and name ~= "" and not set[name] then set[name] = true; table.insert(order, name) end
+  end
+  if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo
+    and C_SpellBook.GetSpellBookItemName then
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    for t = 1, (safe(C_SpellBook.GetNumSpellBookSkillLines) or 0) do
+      local info = safe(C_SpellBook.GetSpellBookSkillLineInfo, t)
+      if type(info) == "table" and not info.offSpecID then
+        for i = (info.itemIndexOffset or 0) + 1, (info.itemIndexOffset or 0) + (info.numSpellBookItems or 0) do
+          local passive = C_SpellBook.IsSpellBookItemPassive and safe(C_SpellBook.IsSpellBookItemPassive, i, bank)
+          if not passive then add(safe(C_SpellBook.GetSpellBookItemName, i, bank)) end
+        end
+      end
+    end
+  elseif GetNumSpellTabs and GetSpellTabInfo then
+    for t = 1, (safe(GetNumSpellTabs) or 0) do
+      local _, _, offset, num = safe(GetSpellTabInfo, t)
+      for i = (offset or 0) + 1, (offset or 0) + (num or 0) do
+        local passive = IsPassiveSpell and safe(IsPassiveSpell, i, "spell")
+        if not passive then
+          local name = (GetSpellBookItemName and safe(GetSpellBookItemName, i, "spell")) or (GetSpellName and safe(GetSpellName, i, "spell"))
+          add(name)
+        end
+      end
+    end
+  end
+  return set, order
+end
+DruidKit_SpellbookNames = spellbookNames
+
+local function isKnown(name, book)
   if name == "Attack" then return true end
+  book = book or spellbookNames()
+  if book[name] then return true end
   local id = spellIDByName(name)
   if not id then return false end
   if C_SpellBook and C_SpellBook.IsSpellKnown then return safe(C_SpellBook.IsSpellKnown, id) and true or false end
@@ -479,10 +519,33 @@ local function slotKey(slot)
 end
 
 knownLayoutSpells = function()
-  local set = {}
-  for name in pairs(ALL_LAYOUT_SPELLS) do if isKnown(name) then set[name] = true end end
+  local set, book = {}, spellbookNames()
+  for name in pairs(ALL_LAYOUT_SPELLS) do if isKnown(name, book) then set[name] = true end end
   return set
 end
+
+-- Spellbook spells that are on no action button at all (any bar, any form): the player places these by hand.
+local function spellsOnNoBar()
+  local _, order = spellbookNames()
+  local onBar = {}
+  for slot = 1, 120 do
+    local kind, id
+    if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = safe(C_ActionBar.GetActionInfo, slot) end
+    if not kind and GetActionInfo then kind, id = safe(GetActionInfo, slot) end
+    if kind == "spell" and id then
+      local name = (C_Spell and C_Spell.GetSpellName and safe(C_Spell.GetSpellName, id)) or (GetSpellInfo and safe(GetSpellInfo, id))
+      if name then onBar[name] = true end
+    elseif kind == "macro" and id and GetMacroSpell then
+      local sid = safe(GetMacroSpell, id)
+      local name = sid and ((C_Spell and C_Spell.GetSpellName and safe(C_Spell.GetSpellName, sid)) or (GetSpellInfo and safe(GetSpellInfo, sid)))
+      if name then onBar[name] = true end
+    end
+  end
+  local missing = {}
+  for _, name in ipairs(order) do if not onBar[name] then table.insert(missing, name) end end
+  return missing
+end
+DruidKit_SpellsOnNoBar = spellsOnNoBar
 
 -- /dk newspells: put every spell you know onto its empty layout key (out of combat, caster form). Fixes bars when
 -- the layout gained spells you had already learned (level 20: Starfire, Rebirth, Omen of Clarity).
@@ -510,9 +573,9 @@ end
 
 fillEmptySlots = function()
   if GetShapeshiftForm and GetShapeshiftForm() ~= 0 then return nil end
-  local list = {}
+  local list, book = {}, spellbookNames()
   for _, e in ipairs(currentLayout()) do
-    if e.spell and not hasAction(e.slot) and isKnown(e.spell) then
+    if e.spell and not hasAction(e.slot) and isKnown(e.spell, book) then
       if pickupEntry(e) then place(e.slot); table.insert(list, e.spell .. " (" .. slotKey(e.slot) .. ")") else ClearCursor() end
     end
   end
@@ -720,8 +783,14 @@ SlashCmdList["DRUIDKIT"] = function(msg)
     outOfCombat(function()
       local list = fillEmptySlots()
       if not list then say("change to caster form first, then /dk newspells again.")
-      elseif #list == 0 then say("every spell you know already has its key.")
+      elseif #list == 0 then say("every layout spell you know already has its key.")
       else say("on your bars now: " .. table.concat(list, ", ") .. "."); askReload() end
+      if list then
+        local ok, missing = pcall(spellsOnNoBar)
+        if ok and #missing > 0 then
+          say("known but on no bar (drag them from your spellbook, P): " .. table.concat(missing, ", ") .. ".")
+        end
+      end
     end, "Placing new spells")
   elseif cmd == "heal" then
     switchMode("heal", true)

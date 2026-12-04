@@ -268,7 +268,29 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
 - Flights over the tram: the Stormwind <-> Ironforge gryphon when both paths are known (v11). One `fly` step may
   chain through known regular flight points (v11).
 
-## v20 — check how each quest starts and whether it can fail (3 Dec)
+## Added in v20 (21 Nov, player: "I'm not high enough level to learn the omelette recipe. Check this first")
+- Before a step tells the player to learn, use, buy or make anything (recipe, item, trainer rank, spell), check its
+  requirements against his state: character level, profession skill and rank, class and faction. Read them from a
+  Forever source (wowhead.com/forever, a Forever profession guide) or the item's tooltip data, and record the fact.
+- If a requirement isn't met, the step says what is missing and when it will be met ("needs Cooking 75, you have 66:
+  cook other food first"), and the item stays in the bank or bags. If it can't be checked, the step says so.
+- Example: Recipe: Breakfast Omelette (Forever) needs Cooking 75; it makes a camping feast (Small Egg + 4 Mild
+  Spices, needs a cooking fire, shares the camping cooldown).
+
+## Added in v21 (21 Nov, player asked about Forever's "trivial" dungeon XP rule)
+- Dungeon kill XP (Forever hotfix 14 Nov, replacing the 13 Nov "trivial to anyone" rule): a dungeon kill gives the
+  whole party zero XP when any member is more than 12 levels above that enemy. Otherwise each player gets the
+  Classic Era result for their own level (party XP penalty reverted to the Classic rule on 8 Oct). Quest XP is not
+  affected. Sources: Wowhead news 383880 (13 Nov), outputlag / halfbakedwarcraft / timesaver.gg (14 Nov change).
+- So a group with a much higher friend: count kill XP only for enemies within 12 levels of that friend; plan quest XP
+  as normal. Example: friend at 38 -> enemies of level 25 or lower give nobody XP.
+
+## Added in v22 (22 Nov, player: "I do have Cure Poison and you're missing Feral Charge")
+- Never say a spell is missing from `DruidKitDB.knownSpells`: it holds only bar-layout spells, from the last check.
+  Read `ClaudeProgressDB[char].spellbook` (every spellbook spell, saved since 22 Nov). If it isn't there yet, ask the
+  player to /reload once, or say plainly that it can't be checked.
+
+## v23 — check how each quest starts and whether it can fail (3 Dec)
 - A giver in the data is not proof the quest is offered on talking. Before routing an `accept`, check the start condition:
   escort/patrol events (Jungle Secrets 215: Private Thorsen offers it only after you save him from the Kurzen Agent ambush
   on his patrol, ~40,8 STV), items that start quests, faction/rep, class, prerequisite chains.
