@@ -39,9 +39,9 @@ local COPY = { "type", "action", "spell", "macrotext", "unit" }
 local OPT_MOD = "ALT-CTRL-"
 local OPTIONS = {
   { "heal", "Healer mode", "/dk heal" },
-  { "bear", "Bear / quest mode", "/dk bear" },
+  { "bear", "Cat mode", "/dk cat" },
   { "healset", "Save worn gear: healer set", "/dk healset", true },
-  { "bearset", "Save worn gear: bear set", "/dk bearset", true },
+  { "bearset", "Save worn gear: Cat set", "/dk catset", true },
   { "partyon", "Party view on", "/dk party on" },
   { "partyoff", "Party view off", "/dk party off" },
   { "partytest", "Party preview on/off", "/dk party test" },
@@ -73,9 +73,12 @@ DruidKit_PadStepKey = stepKey
 -- Chat from the phone (the player asked for it: dictate on the iPhone, DruidPad types it in). These keys only open
 -- the chat box with a channel ("/p " etc.); DruidPad then pastes the text and presses Enter. Plain buttons: opening
 -- the chat box isn't protected, so it works in combat too.
-local CHAT = { { "say", "Say", "/s " }, { "party", "Party", "/p " }, { "guild", "Guild", "/g " }, { "reply", "Reply", "/r " } }
-local CHAT_KEYS = { "ALT-CTRL-NUMPADDECIMAL", "ALT-CTRL-NUMPADPLUS", "ALT-CTRL-NUMPADMINUS", "ALT-SHIFT-NUMPADDIVIDE" }
-local function chatName(n) return "DruidKitPadChat_" .. CHAT[n][1] end
+-- No chat buttons any more: an addon opening the chat box (ChatFrame_OpenChat) taints the chat and, through it, the
+-- Gamepad UI ("Druid Kit has been blocked from an action only available to the Blizzard UI", 1 Dec). DruidPad presses
+-- WoW's own Enter instead. Empty lists: nothing is made, bound or exported.
+local CHAT = {}
+local CHAT_KEYS = {}
+local function chatName(n) return "DruidKitPadChatF_" .. CHAT[n][1] end
 local function chatBinding(n) return "CLICK " .. chatName(n) .. ":LeftButton" end
 
 -- The main bar for the phone: 12 secure buttons that cast the slot of the form you're in (Cat 73+, Prowl 85+,
@@ -250,7 +253,7 @@ end
 -- gear set, the party view and auto-Greed. The phone's Options page shows it live (a picture, like the buttons).
 -- Shift+drag moves it; /dk pad status off hides it. A plain frame: safe to change and move in combat.
 local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
-local MODE_WORD = { heal = "healing", quest = "questing" }
+local MODE_WORD = { heal = "healing", quest = "Cat" }
 local function itemID(link) return type(link) == "string" and link:match("item:(%d+)") or nil end
 
 -- how many pieces of a mode's saved set you wear now: have, total (nil = no set saved)
@@ -269,11 +272,152 @@ local function setWorn(mode)
   return have, total
 end
 
+-- Talents: the next point to spend, read live from your tree (player, 1 Dec: "I always need to know easily what
+-- to spend my talent point on next"). Feral levelling, Cat first, then Restoration. Names that don't exist in
+-- Forever's tree are skipped; a talent counts only once its row is open and its prerequisite is met.
+-- The player's chosen order (3 Dec, Method's WoW Forever druid levelling build, one point per level 10-60): Feral
+-- for levelling with Furor and Restoration's late points. The page shows names cut short, so each talent is a name
+-- start ("Natur" is four different talents), resolved against your real tree: right tree first, enough ranks, the
+-- earliest row, and a talent one group takes is never given to another.
+-- { group, name starts (any), tree ("Feral"/"Resto"/nil), rank to reach }
+local TALENT_ORDER = {
+  { "ferocity", { "Ferocity" }, "Feral", 1 }, { "ferocity", nil, nil, 2 }, { "ferocity", nil, nil, 3 },
+  { "ferocity", nil, nil, 4 }, { "ferocity", nil, nil, 5 },                                         -- 10-14
+  { "furor", { "Furor" }, "Resto", 1 }, { "furor", nil, nil, 2 }, { "furor", nil, nil, 3 },          -- 15-17
+  { "swift", { "Feral Swiftness", "Feline Swiftness" }, "Feral", 1 }, { "swift", nil, nil, 2 },      -- 18-19
+  { "claws", { "Sharp" }, "Feral", 1 }, { "claws", nil, nil, 2 },                                    -- 20-21
+  { "savage", { "Savage" }, "Feral", 1 }, { "savage", nil, nil, 2 },                                 -- 22-23
+  { "charge", { "Feral Charge" }, "Feral", 1 },                                                      -- 24
+  { "blood", { "Blood" }, "Feral", 1 }, { "blood", nil, nil, 2 },                                    -- 25-26
+  { "strikes", { "Predatory Strikes" }, "Feral", 1 }, { "strikes", nil, nil, 2 }, { "strikes", nil, nil, 3 }, -- 27-29
+  { "lotp", { "Leader" }, "Feral", 1 },                                                              -- 30
+  { "pred2", { "Predato" }, "Feral", 1 },                                                            -- 31
+  { "nat1", { "Natur" }, "Feral", 1 }, { "nat1", nil, nil, 2 },                                      -- 32-33
+  { "furor", nil, nil, 4 },                                                                          -- 34
+  { "rend", { "Rend" }, "Feral", 1 }, { "rend", nil, nil, 2 }, { "rend", nil, nil, 3 }, { "rend", nil, nil, 4 },
+  { "rend", nil, nil, 5 },                                                                           -- 35-39
+  { "shift", { "Shifting" }, nil, 1 },                                                               -- 40
+  { "furor", nil, nil, 5 },                                                                          -- 41
+  { "gene", { "Gene" }, nil, 1 }, { "gene", nil, nil, 2 }, { "gene", nil, nil, 3 }, { "gene", nil, nil, 4 },
+  { "gene", nil, nil, 5 },                                                                           -- 42-46
+  { "nat2", { "Natur" }, "Resto", 1 }, { "nat2", nil, nil, 2 },                                      -- 47-48
+  { "nat3", { "Natur" }, "Resto", 1 }, { "nat3", nil, nil, 2 },                                      -- 49-50
+  { "hotw", { "Heart" }, "Feral", 1 }, { "hotw", nil, nil, 2 }, { "hotw", nil, nil, 3 }, { "hotw", nil, nil, 4 },
+  { "hotw", nil, nil, 5 },                                                                           -- 51-55
+  { "nat4", { "Natur" }, "Resto", 1 }, { "nat4", nil, nil, 2 }, { "nat4", nil, nil, 3 }, { "nat4", nil, nil, 4 },
+  { "nat4", nil, nil, 5 },                                                                           -- 56-60
+}
+-- each group: its name starts, tree and the most ranks it needs (from the order above)
+local TALENT_GROUPS, GROUP_ORDER = {}, {}
+for _, e in ipairs(TALENT_ORDER) do
+  local g = TALENT_GROUPS[e[1]]
+  if not g then g = { starts = e[2], tree = e[3], need = 0 }; TALENT_GROUPS[e[1]] = g; GROUP_ORDER[#GROUP_ORDER + 1] = e[1] end
+  if e[4] > g.need then g.need = e[4] end
+end
+local function unspentTalents()
+  local ok, n = pcall(UnitCharacterPoints or function() end, "player")
+  if not (ok and type(n) == "number") and GetUnspentTalentPoints then ok, n = pcall(GetUnspentTalentPoints) end
+  n = ok and plain(n) or 0
+  return type(n) == "number" and n or 0
+end
+local function talentTree()
+  local tree, spentIn, tabName = {}, {}, {}
+  local ok, tabs = pcall(GetNumTalentTabs or function() return 0 end)
+  for t = 1, (ok and plain(tabs) or 0) do
+    spentIn[t] = 0
+    local okN, nm = pcall(GetTalentTabInfo, t)
+    tabName[t] = okN and type(nm) == "string" and nm or ({ "Balance", "Feral", "Restoration" })[t]
+    local okC, num = pcall(GetNumTalents, t)
+    for i = 1, (okC and plain(num) or 0) do
+      local r = { pcall(GetTalentInfo, t, i) }
+      local name, tier, rank, maxRank, avail = plain(r[2]), plain(r[4]), plain(r[6]), plain(r[7]), plain(r[9])
+      if r[1] and type(name) == "string" then
+        tree[name] = { tab = t, tier = tier or 1, rank = rank or 0, max = maxRank or 0, avail = avail, idx = i }
+        spentIn[t] = spentIn[t] + (rank or 0)
+      end
+    end
+  end
+  return tree, spentIn, tabName
+end
+-- group -> the talent in your tree (name), by the rules above
+local function resolveTalents(tree, tabName)
+  local taken, names = {}, {}
+  -- the pickiest first: a group needing 5 ranks claims its 5-rank talent before a 2-rank group with the same start
+  local order = {}
+  for n, gid in ipairs(GROUP_ORDER) do order[n] = gid end
+  local pos = {}
+  for n, gid in ipairs(GROUP_ORDER) do pos[gid] = n end
+  table.sort(order, function(a, b)
+    local na, nb = TALENT_GROUPS[a].need, TALENT_GROUPS[b].need
+    if na ~= nb then return na > nb end
+    return pos[a] < pos[b]
+  end)
+  for _, gid in ipairs(order) do
+    local g = TALENT_GROUPS[gid]
+    local best, bestT
+    for pass = 1, 2 do   -- pass 1: in the named tree; pass 2: any tree
+      for name, t in pairs(tree) do
+        local starts = false
+        for _, st in ipairs(g.starts or {}) do if name:sub(1, #st) == st then starts = true break end end
+        local treeOk = pass == 2 or not g.tree or (tabName[t.tab] or ""):find(g.tree, 1, true)
+        if starts and treeOk and not taken[name] and (t.max or 0) >= g.need then
+          if not bestT or t.tier < bestT.tier or (t.tier == bestT.tier and (t.idx or 0) < (bestT.idx or 0)) then
+            best, bestT = name, t
+          end
+        end
+      end
+      if best then break end
+    end
+    if best then taken[best] = true; names[gid] = best end
+  end
+  return names
+end
+-- the order with your tree's names: { name, rank to reach, talent } (steps whose talent isn't in your tree drop out)
+local function talentSteps()
+  local tree, spentIn, tabName = talentTree()
+  local names = resolveTalents(tree, tabName)
+  local steps = {}
+  for _, e in ipairs(TALENT_ORDER) do
+    local name = names[e[1]]
+    if name then steps[#steps + 1] = { name = name, rank = e[4], t = tree[name] } end
+  end
+  return steps, spentIn, tabName
+end
+function DruidKit_NextTalent()
+  local steps, spentIn, tabName = talentSteps()
+  for _, st in ipairs(steps) do
+    local t = st.t
+    if t.rank < math.min(st.rank, t.max) and (spentIn[t.tab] or 0) >= (t.tier - 1) * 5 and t.avail ~= false then
+      return st.name, t.rank + 1, t.max, tabName[t.tab], t.tier
+    end
+  end
+end
+local function talentLine()
+  local n = unspentTalents()
+  if n <= 0 then return nil end
+  local name, rank, max, tab, tier = DruidKit_NextTalent()
+  if not name then return ("Talent point%s to spend: %d (N opens talents)"):format(n == 1 and "" or "s", n) end
+  return ("Talent point: %s %d/%d (%s, row %d)%s"):format(name, rank, max, tab or "?", tier or 0,
+    n > 1 and (" +" .. (n - 1) .. " more") or "")
+end
+DruidKit_TalentLine = talentLine
+local lastTalentSaid = -1
+local function sayTalent(force)
+  local n = unspentTalents()
+  if n > 0 and (force or n ~= lastTalentSaid) then
+    local l = talentLine()
+    if l then say(l .. ". Press N, click it, Accept.") end
+  elseif force then
+    say("no talent points to spend. Next one at your next level: " .. (select(1, DruidKit_NextTalent()) or "see the Talents tab") .. ".")
+  end
+  lastTalentSaid = n
+end
+
 -- the three lines, in words; ok = false when you're not wearing your mode's whole set
 function DruidKit_PadStatusLines()
   local db = DruidKitDB or {}
   local mode = db.barMode == "heal" and "heal" or "quest"
-  local l1 = "Mode: " .. (mode == "heal" and "HEALING" or "QUESTING (bear)")
+  local l1 = "Mode: " .. (mode == "heal" and "HEALING" or "CAT")
   local have, total = setWorn(mode)
   local l2, ok
   if not have then
@@ -283,11 +427,13 @@ function DruidKit_PadStatusLines()
   else
     local oh, ot = setWorn(mode == "heal" and "quest" or "heal")
     l2 = ("! Gear: only %d of %d %s pieces on"):format(have, total, MODE_WORD[mode])
-    if oh and oh == ot then l2 = l2 .. (" (you wear the %s set)"):format(mode == "heal" and "questing" or "healing") end
+    if oh and oh == ot then l2 = l2 .. (" (you wear the %s set)"):format(mode == "heal" and "Cat" or "healing") end
     ok = false
   end
   local l3 = ("Party view: %s   \194\183   Auto-Greed: %s"):format(db.partyOn == false and "off" or "on",
     db.autoRoll == true and "on" or "off")
+  local okT, tl = pcall(talentLine)   -- an unspent point matters more than the party line: it takes its place
+  if okT and tl then l3 = "! " .. tl; ok = false end
   return l1, l2, l3, ok
 end
 
@@ -331,7 +477,7 @@ local function buildStatus()
   f:SetScript("OnEnter", function(s)
     GameTooltip:SetOwner(s, "ANCHOR_LEFT")
     GameTooltip:AddLine("Druid Kit status", 1, 1, 1)
-    GameTooltip:AddLine("Alt+H switches healing / questing mode and wears that set.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Alt+H switches healing / Cat mode and wears that set.", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Shift+drag to move. /dk pad status off to hide.", 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
@@ -361,16 +507,29 @@ local function bindKeys()
   if InCombatLockdown() then say("can't change keys in combat. Try again after the fight.") return end
   if not SetBindingClick then say("this client can't bind buttons to keys.") return end
   local bound, kept, taken = 0, 0, {}
+  -- Spare keys for a wanted key that's taken (your own card's Numpad 5, 0, + and -: jump, minimap...). The old
+  -- chat keys are free again (their buttons are gone), so "CLICK DruidKitPadChat..." counts as free.
+  local SPARE = { "ALT-CTRL-F8", "ALT-CTRL-F9", "ALT-CTRL-F10", "ALT-CTRL-F11", "ALT-CTRL-F12",
+                  "ALT-CTRL-NUMPADDECIMAL", "ALT-CTRL-NUMPADPLUS", "ALT-CTRL-NUMPADMINUS", "ALT-SHIFT-NUMPADDIVIDE",
+                  "ALT-CTRL-NUMPADDIVIDE" }
+  local function free(key, action)
+    local current = GetBindingAction and GetBindingAction(key) or ""
+    return current == nil or current == "" or current == action or tostring(current):find("^CLICK DruidKitPadChat") ~= nil
+  end
   local function bindOne(want, action, button)
     local have = GetBindingKey and GetBindingKey(action)
     if have then
       kept = kept + 1                           -- you (or an earlier /dk pad keys) chose one: leave it
+    elseif free(want, action) then
+      if SetBindingClick(want, button, "LeftButton") ~= false then bound = bound + 1 end
     else
-      local current = GetBindingAction and GetBindingAction(want) or ""
-      if current == nil or current == "" or current == action then
-        if SetBindingClick(want, button, "LeftButton") ~= false then bound = bound + 1 end
+      local spare
+      for _, k in ipairs(SPARE) do if free(k, action) then spare = k break end end
+      if spare and SetBindingClick(spare, button, "LeftButton") ~= false then
+        bound = bound + 1
+        table.insert(taken, want .. " (" .. tostring(GetBindingAction(want)) .. ", used " .. spare .. ")")
       else
-        table.insert(taken, want .. " (" .. tostring(current) .. ")")
+        table.insert(taken, want .. " (" .. tostring(GetBindingAction(want)) .. ")")
       end
     end
   end
@@ -386,7 +545,7 @@ local function bindKeys()
   for n = 1, #CHAT do bindOne(CHAT_KEYS[n], chatBinding(n), chatName(n)) end
   if bound > 0 and SaveBindings then try(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1) end
   say(("pad keys: %d bound, %d already set."):format(bound, kept))
-  if #taken > 0 then say("these keys are used by something else, so I left them: " .. table.concat(taken, ", ")) end
+  if #taken > 0 then say("these keys are used by something else (a spare key took over where it says used): " .. table.concat(taken, ", ")) end
   sync()
   if bound > 0 and DruidKit_AskReload then DruidKit_AskReload() end
 end
@@ -715,6 +874,7 @@ local function cornerOn() return not cornerSettings().off end
 local function cornerHome(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -130) end
 
 local stepsTaken = false
+local rightAnchor
 local function cornerLayout()
   if not corner then return end
   local steps = _G.DruidKitSteps
@@ -728,16 +888,29 @@ local function cornerLayout()
     return
   end
   local below = corner   -- stack: phone bar, status line, steps window (whichever are showing)
+  -- With the party view on (top left too), the block goes under it: anything on top of a card spoils the phone's
+  -- picture of it (1 Dec: the phone bar and steps window sat over the cards).
+  -- With the party view on (it takes the top left), the block goes to the right edge, under the quest tracker:
+  -- on top of a card it spoils the phone's picture, and under the cards it covered the chat (1 Dec).
+  local party = _G.DruidKitParty
+  local right = party and party:IsShown()
+  local edge = right and "TOPRIGHT" or "TOPLEFT"
   local function stack(f)
     if not (f and f:IsShown()) then return end
     if f:GetScale() ~= CORNER_SCALE then f:SetScale(CORNER_SCALE) end
-    local _, rel = f:GetPoint(1)
-    if rel ~= below or f:GetNumPoints() ~= 1 then
+    local p, rel = f:GetPoint(1)
+    if rel ~= below or p ~= edge or f:GetNumPoints() ~= 1 then
       f:ClearAllPoints()
-      if below == corner then f:SetPoint("TOPLEFT", corner, "TOPLEFT", 0, 0)
-      else f:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -4) end
+      if below == rightAnchor or below == corner then f:SetPoint(edge, below, edge, 0, 0)
+      else f:SetPoint(edge, below, right and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4) end
     end
     below = f
+  end
+  if right then
+    if not rightAnchor then rightAnchor = CreateFrame("Frame", "DruidKitPhoneCornerRight", UIParent); rightAnchor:SetSize(1, 1) end
+    local h = UIParent:GetHeight() or 768
+    rightAnchor:ClearAllPoints(); rightAnchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -12, -math.floor(h * 0.6))
+    below = rightAnchor
   end
   stack(phoneBar)
   stack(statusFrame)
@@ -821,6 +994,12 @@ local function buildStepButtons()   -- plain buttons (not secure): the steps win
     f:Hide(); f:RegisterForClicks("AnyUp")
     f:SetScript("OnClick", function()
       if ChatFrame_OpenChat then pcall(ChatFrame_OpenChat, c[3]) end
+      -- the key that pressed this is on the numpad "/" (or "." "+" "-"): that character can land in the box too
+      -- ("//reload", 1 Dec). Put back exactly the channel a moment later, before DruidPad pastes.
+      if C_Timer then C_Timer.After(0.05, function()
+        local eb = (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()) or (ChatFrame1EditBox and ChatFrame1EditBox:IsShown() and ChatFrame1EditBox)
+        if eb and eb.SetText then pcall(eb.SetText, eb, c[3]) end
+      end) end
     end)
   end
 end
@@ -979,9 +1158,24 @@ local function export()
     end
   end
   local us = UIParent and (try(UIParent.GetEffectiveScale, UIParent) or 1) or 1
+  local talents
+  pcall(function()   -- the talent plan against your tree, for the phone's Talents page
+    local tree, spentIn, tabName = talentTree()
+    local spent = 0
+    for _, n in pairs(spentIn) do spent = spent + n end
+    if spent == 0 and next(tree) == nil then return end   -- not loaded at logout: keep the last one
+    local plan = {}
+    local steps = talentSteps()
+    for _, st in ipairs(steps) do   -- one entry per point, in the order you take them
+      plan[#plan + 1] = { name = st.name, have = st.t.rank, target = st.rank, max = st.t.max, tab = tabName[st.t.tab], tier = st.t.tier }
+    end
+    talents = { level = plain(try(UnitLevel, "player")) or 0, unspent = unspentTalents(), spent = spent, plan = plan }
+  end)
+  if not talents and DruidKitDB.pad then talents = DruidKitDB.pad.talents end
   local hud = {}
   pcall(function() hud = DruidKit_PadHudProbe() end)
   DruidKitDB.pad = {
+    talents = talents,
     hud = hud,
     v = 1,
     savedAt = time and time() or 0,
@@ -1099,6 +1293,7 @@ function DruidKit_PadDpad(auto)
     { top.up, "spell", "Bear Form", forms["Bear Form"] and "Bear Form" or (forms["Dire Bear Form"] and "Dire Bear Form") },
     { top.right, "spell", "Cat Form", forms["Cat Form"] and "Cat Form" },
     { top.left, "spell", "Aquatic Form", forms["Aquatic Form"] and "Aquatic Form" },
+    { top.down, "spell", "Travel Form", forms["Travel Form"] and "Travel Form" },   -- level 30
     { zr.up, "spell", "Healing Touch", "Healing Touch" },
     { zr.left, "item", "a healing potion", bestItem(ITEM_TESTS.potion) },
     { zr.right, "item", "a bandage", bestItem(ITEM_TESTS.bandage) },
@@ -1173,7 +1368,7 @@ function DruidKit_PadDpad(auto)
     if #done > 0 then say("controller, this form: " .. table.concat(done, ", ") .. ".") end
     return
   end
-  say(("d-pad: up Bear, right Cat, left Aquatic; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check; ZR + B: sit. "
+  say(("d-pad: up Bear, right Cat, left Aquatic, down Travel; ZR + d-pad: up Healing Touch, left potion, right bandage, down drink; ZR + X: bag check; ZR + B: sit. "
     .. "Placed %d%s. Each form has its own controller buttons: they fill in as you shift."):format(#done, #done > 0 and (": " .. table.concat(done, ", ")) or " (all were there already)"))
   if #moved > 0 then say("moved: " .. table.concat(moved, "; ") .. ".") end
   if bagNote then say(bagNote .. ".") end
@@ -1221,6 +1416,7 @@ function DruidKit_PadCommand(arg)
   elseif a == "bar" then barCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "dpad" then DruidKit_PadDpad()
   elseif a == "test" then padTest()
+  elseif a == "talent" or a == "talents" then sayTalent(true)
   elseif a == "corner" then cornerCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "gamepad" or a == "joycon" then gamepadCommand(((arg or ""):match("^%S*%s+(%S*)") or ""):lower())
   elseif a == "save" then
@@ -1253,11 +1449,15 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
                      "PLAYER_REGEN_DISABLED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED",
-                     "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM" }) do
+                     "PLAYER_EQUIPMENT_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_FORM",
+                     "CHARACTER_POINTS_CHANGED" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_LOGIN" then
+    -- Diagnosis (1 Dec, "blocked from an action only available to the Blizzard UI"): WoW writes Logs/taint.log,
+    -- which names the addon line that tainted what. Read-only; set back with /console taintLog 0.
+    pcall(function() (C_CVar and C_CVar.SetCVar or SetCVar)("taintLog", "1") end)
     local ok, err = pcall(build)
     if not ok then say("DruidPad keys failed to load: " .. tostring(err)) end
     ok, err = pcall(buildStatus)
@@ -1273,6 +1473,8 @@ ev:SetScript("OnEvent", function(_, e)
     return
   end
   if e == "PLAYER_EQUIPMENT_CHANGED" then pcall(updateStatus) return end
+  if e == "CHARACTER_POINTS_CHANGED" then pcall(updateStatus); pcall(sayTalent) return end
+  if e == "PLAYER_ENTERING_WORLD" and C_Timer then C_Timer.After(5, function() pcall(sayTalent) end) end
   if e == "UPDATE_SHAPESHIFT_FORMS" or e == "PLAYER_ENTERING_WORLD" then pcall(rebuildBarDriver) end
   if e == "UPDATE_SHAPESHIFT_FORM" then   -- the Gamepad UI repages after the same event: look a moment later
     if DruidKitDB.padDpadOn and C_Timer then C_Timer.After(0.6, function() pcall(DruidKit_PadDpad, true) end) end
@@ -1284,3 +1486,12 @@ ev:SetScript("OnEvent", function(_, e)
   if e == "PLAYER_REGEN_ENABLED" and not syncPending then return end
   scheduleSync()   -- after the party view has placed its spells (it does so on the same events)
 end)
+
+-- /dk talent: the next talent point, also outside /dk pad
+do
+  local prev = DruidKit_HelperCommand
+  DruidKit_HelperCommand = function(cmd, rest)
+    if cmd == "talent" or cmd == "talents" then pcall(sayTalent, true) return true end
+    return prev and prev(cmd, rest)
+  end
+end
