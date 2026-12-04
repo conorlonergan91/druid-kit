@@ -144,7 +144,7 @@ after = list(g.after.values())
 check(not any("bars switched" in m for m in after), "no 'bars switched' message", after)
 check(g.POPUP == 0, "no Reload popup", g.POPUP)
 check(
-    any("stays in questing mode" in m for m in g.printed.values()), "it says the mode stays", list(g.printed.values())
+    any("stays in cat mode" in m for m in g.printed.values()), "it says the mode stays", list(g.printed.values())
 )
 
 # 16b: /dk quest for the current mode re-wears its set (after combat when fighting), with no bar change or Reload.
@@ -167,7 +167,7 @@ check(
     (g.inCombat, g.afterCombat, g.EQUIPPED),
 )
 check(
-    g.said("Questing mode: gear re-worn.") == 2 and g.said("bars switched") == 0,
+    g.said("Cat mode: gear re-worn.") == 2 and g.said("bars switched") == 0,
     "says gear re-worn, not bars switched",
     list(g.printed.values()),
 )

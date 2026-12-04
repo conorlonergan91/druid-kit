@@ -169,7 +169,7 @@ a,b,c,ok=DruidKit_PadStatusLines(); st2={b,tostring(ok),c}
 """)
 s1 = list(L.globals().st1.values())
 check(
-    s1 == ["Mode: HEALING", "! Gear: only 0 of 2 healing pieces on (you wear the questing set)", "false"], "status", s1
+    s1 == ["Mode: HEALING", "! Gear: only 0 of 2 healing pieces on (you wear the Cat set)", "false"], "status", s1
 )
 s2 = list(L.globals().st2.values())
 check(s2[0] == "Gear: healing set on (all 2 pieces)" and s2[1] == "true", "status: the mode's whole set is on", s2)
