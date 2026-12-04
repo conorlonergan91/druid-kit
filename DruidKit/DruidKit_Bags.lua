@@ -12,19 +12,23 @@ local function safe(fn, ...)
 end
 
 -- How much each stat is worth to you (bear tank + healer, levelling).
+-- Cat set (the "quest" mode): Cat Form damage (player, 1 Dec: "rename the questing set to Cat, DPS focussed").
+-- Forever: form attacks add your weapon's DPS to their base damage, so weapon DPS comes first, then hit, Agility,
+-- Strength (Icy Veins / Mobalytics / wow.gg Forever feral pages, Dec 2026). Scale: 1 Strength = 2 attack power;
+-- 1 weapon DPS ~ 14 attack power ~ 7 Strength. Stamina kept a little for solo safety; caster stats near zero.
 local WEIGHTS = {
-  ITEM_MOD_STAMINA_SHORT = 1.0,
-  ITEM_MOD_AGILITY_SHORT = 0.8,
-  ITEM_MOD_STRENGTH_SHORT = 0.8,
-  ITEM_MOD_INTELLECT_SHORT = 0.7,
-  ITEM_MOD_SPIRIT_SHORT = 0.6,
-  RESISTANCE0_NAME = 0.06,              -- armor
-  ITEM_MOD_ATTACK_POWER_SHORT = 0.4,
-  ITEM_MOD_SPELL_HEALING_DONE_SHORT = 0.5,
-  ITEM_MOD_SPELL_POWER_SHORT = 0.5,
-  ITEM_MOD_HEALTH_REGENERATION_SHORT = 1.0,
-  ITEM_MOD_MANA_REGENERATION_SHORT = 1.5,
-  ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 1.0,   -- Forever: druid form attacks scale with weapon damage
+  ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 7.0,
+  ITEM_MOD_HIT_RATING_SHORT = 1.2,
+  ITEM_MOD_AGILITY_SHORT = 1.1,
+  ITEM_MOD_STRENGTH_SHORT = 1.0,
+  ITEM_MOD_CRIT_RATING_SHORT = 1.0,
+  ITEM_MOD_ATTACK_POWER_SHORT = 0.5,
+  ITEM_MOD_FERAL_ATTACK_POWER_SHORT = 0.5,
+  ITEM_MOD_STAMINA_SHORT = 0.4,
+  ITEM_MOD_HEALTH_REGENERATION_SHORT = 0.4,
+  RESISTANCE0_NAME = 0.02,              -- armor
+  ITEM_MOD_INTELLECT_SHORT = 0.05,
+  ITEM_MOD_SPIRIT_SHORT = 0.05,
 }
 
 -- Healing gear: Intellect, Spirit and healing power matter most.
@@ -522,9 +526,19 @@ local function setOf(link)
   local id = itemID(link)
   local sets = DruidKitDB and DruidKitDB.gearSets
   if not (id and sets) then return end
+  -- A piece saved in both sets belongs to the mode you're in (it was picked at random before: player, 1 Dec,
+  -- "it seems to be confusing my questing set with my healing set").
+  local active = healMode() and "heal" or "quest"
+  local found
   for mode, set in pairs(sets) do
-    for _, l in pairs(set) do if itemID(l) == id then return mode end end
+    for _, l in pairs(set) do
+      if itemID(l) == id then
+        if mode == active then return mode end
+        found = mode
+      end
+    end
   end
+  return found
 end
 
 -- Returns gain, slot name for an item; nil if it isn't an upgrade; false, why when it can't be compared.
@@ -554,16 +568,67 @@ local function upgradeFor(link, w, anyLevel)
   if gain >= 1 then return gain, SLOT_NAMES[slots[1]], mine end
 end
 
+-- For your other role, keep only the best piece per slot (two for rings and trinkets), counting your bags, your
+-- other set and the bank (as last seen): before, every piece a bit better than your worn Cat gear for healing was
+-- kept, so five similar shoulders all stayed (player, 2 Dec: "it's telling me to keep everything instead of
+-- choosing one").
+local SLOT_GROUP = { INVTYPE_ROBE = "INVTYPE_CHEST", INVTYPE_WEAPONMAINHAND = "INVTYPE_WEAPON",
+                     INVTYPE_WEAPONOFFHAND = "INVTYPE_WEAPON", INVTYPE_2HWEAPON = "INVTYPE_WEAPON",
+                     INVTYPE_HOLDABLE = "INVTYPE_WEAPON", INVTYPE_SHIELD = "INVTYPE_WEAPON" }
+local KEEP_N = { INVTYPE_FINGER = 2, INVTYPE_TRINKET = 2 }
+local bestCache, bestAt = nil, 0
+local function otherRoleBest()
+  local now = GetTime and GetTime() or 0
+  if bestCache and now - bestAt < 2 then return bestCache end
+  local w = otherWeights()
+  local cands = {}
+  local function add(link)
+    if type(link) ~= "string" then return end
+    local _, _, _, _, _, _, _, _, equipLoc, _, _, classID, subID = getInfo(link)
+    if not equipLoc or equipLoc == "" or not usable(classID, subID, equipLoc) then return end
+    local g = SLOT_GROUP[equipLoc] or equipLoc
+    cands[g] = cands[g] or {}
+    table.insert(cands[g], { link = link, score = score(link, w), id = itemID(link) })
+  end
+  for bag = 0, 4 do
+    for slot = 1, (numSlots(bag) or 0) do add((slotInfo(bag, slot))) end
+  end
+  local other = healMode() and "quest" or "heal"
+  for _, l in pairs((DruidKitDB and DruidKitDB.gearSets or {})[other] or {}) do   -- only pieces you still have
+    local id = itemID(l)
+    local cnt = id and ((C_Item and C_Item.GetItemCount and safe(C_Item.GetItemCount, id, true)) or (GetItemCount and safe(GetItemCount, id, true)))
+    if (cnt or 0) > 0 then add(l) end
+  end
+  for _, l in ipairs((DruidKitDB and DruidKitDB.bankCache and DruidKitDB.bankCache.links) or {}) do add(l) end
+  local best = {}
+  for g, list in pairs(cands) do
+    table.sort(list, function(a, b) return a.score > b.score end)
+    best[g] = {}
+    local seen, n = {}, 0
+    for _, c in ipairs(list) do
+      if c.id and not seen[c.id] and n < (KEEP_N[g] or 1) then seen[c.id] = true; n = n + 1; best[g][c.id] = true end
+    end
+  end
+  bestCache, bestAt = best, now
+  return best
+end
+local function bestForOtherRole(link)
+  local equipLoc = select(9, getInfo(link))
+  local g = equipLoc and (SLOT_GROUP[equipLoc] or equipLoc)
+  local b = g and otherRoleBest()[g]
+  return not b or b[itemID(link)] == true
+end
+
 -- Gear worth keeping even though it isn't an upgrade right now: your saved sets, or
 -- pieces that are better for your other role (healing while you quest, or the reverse).
 -- Returns a reason and which role it's for ("heal" or "quest").
 local function keepReason(link)
   local set = setOf(link)
-  if set then return (set == "heal" and "in your healing set" or "in your questing set"), set end
+  if set then return (set == "heal" and "in your healing set" or "in your Cat set"), set end
   local gain, slotName = upgradeFor(link, otherWeights())
-  if gain and gain >= 2 then
+  if gain and gain >= 2 and bestForOtherRole(link) then
     local role = healMode() and "quest" or "heal"
-    return ("better for %s (+%d %s)"):format(role == "heal" and "healing" or "bear", math.floor(gain + 0.5), slotName:lower()), role
+    return ("better for %s (+%d %s)"):format(role == "heal" and "healing" or "Cat", math.floor(gain + 0.5), slotName:lower()), role
   end
 end
 -- Quest reward choice when the route names none: the biggest upgrade for your active role, else the one that sells
@@ -946,7 +1011,7 @@ refresh = function()
 
   if #r.kept > 0 then
     S.header(panel, "Gear you're keeping", "Interface\\Icons\\INV_Misc_Bag_10_Green", #r.kept)
-    S.note(panel, healMode() and "Healing mode is on. Bear and questing pieces are kept; Bank check offers to store them."
+    S.note(panel, healMode() and "Healing mode is on. Cat pieces are kept; Bank check offers to store them."
       or "Kept for healing, or not comparable (no stats to weigh, or an off-hand while you wield a two-hander). Bank check offers to store healing pieces while you quest.")
     for _, e in ipairs(r.kept) do
       S.item(panel, e.link, e.icon, qualityOf(e.link), e.name, (e.why:gsub("^%l", string.upper)))
@@ -1423,6 +1488,28 @@ local function announceNewUpgrades()
   refresh()
 end
 
+-- Your set follows what you wear (player, 2 Dec: "I'm wearing my cat set but it tells me to save stuff for my cat
+-- set"): a piece you put on yourself replaces that slot in the set of the mode you're in. Not in combat, not in the
+-- seconds after a mode switch (that swap equips the other set), and only pieces you wear, never empty slots.
+local FOLLOW_SLOTS = { [1] = true, [2] = true, [3] = true, [5] = true, [6] = true, [7] = true, [8] = true, [9] = true,
+  [10] = true, [11] = true, [12] = true, [13] = true, [14] = true, [15] = true, [16] = true, [17] = true, [18] = true }
+local lastMode, modeAt = nil, 0
+local function followSet(slot)
+  local db = DruidKitDB
+  if not db or InCombatLockdown() then return end
+  local now = GetTime and GetTime() or 0
+  if db.barMode ~= lastMode then lastMode, modeAt = db.barMode, now end
+  if now - modeAt < 8 then return end
+  local mode = db.barMode == "heal" and "heal" or "quest"
+  local function put(s)
+    local link = FOLLOW_SLOTS[s] and GetInventoryItemLink("player", s)
+    if link then db.gearSets = db.gearSets or {}; db.gearSets[mode] = db.gearSets[mode] or {}; db.gearSets[mode][s] = link end
+  end
+  if slot then put(slot) else for s in pairs(FOLLOW_SLOTS) do put(s) end end
+  bestCache = nil
+end
+DruidKit_FollowSet = followSet
+
 local ev = CreateFrame("Frame")
 -- Skill-ups, new spells and quest log changes only mark the scan stale.
 local dirtyOnly = { SKILL_LINES_CHANGED = true, LEARNED_SPELL_IN_TAB = true, SPELLS_CHANGED = true, QUEST_LOG_UPDATE = true }
@@ -1431,10 +1518,18 @@ for _, e in ipairs({ "PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHA
 end
 for e in pairs(dirtyOnly) do pcall(ev.RegisterEvent, ev, e) end
 local pending = false
-ev:SetScript("OnEvent", function(_, e)
+ev:SetScript("OnEvent", function(_, e, a1)
+  if e == "PLAYER_EQUIPMENT_CHANGED" and C_Timer then
+    C_Timer.After(1.5, function() pcall(followSet, a1) end)
+  end
   if e ~= "MERCHANT_CLOSED" then invalidate() end
   if dirtyOnly[e] then return end
   if e == "PLAYER_LOGIN" then
+    lastMode, modeAt = DruidKitDB and DruidKitDB.barMode, -100
+    -- once (2 Dec): the set of the mode you're in becomes what you wear now (it was saved weeks of upgrades ago)
+    if DruidKitDB and DruidKitDB.gearFollowV ~= 1 then
+      C_Timer.After(6, function() if pcall(followSet) then DruidKitDB.gearFollowV = 1 end end)
+    end
     -- older versions saved autoRoll = true for any /dk autoroll but "off": they start off, once
     if DruidKitDB and DruidKitDB.autoRollOptIn ~= 1 then DruidKitDB.autoRoll, DruidKitDB.autoRollOptIn = nil, 1 end
     C_Timer.After(5, function()
