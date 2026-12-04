@@ -26,7 +26,7 @@ def nearest(st, byname):
     z, x, y = st["goto"]
     best = None
     zid = ZONE_ID.get(z)
-    for v in (byname.get(st["npc"], []) if st.get("npc") else []):
+    for v in byname.get(st["npc"], []) if st.get("npc") else []:
         sp = v.get("spawns")
         for p in sp.get(str(zid), []) if isinstance(sp, dict) else []:
             d = math.hypot(p[0] - x, p[1] - y)
