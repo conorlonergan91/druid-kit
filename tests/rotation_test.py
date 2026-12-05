@@ -25,14 +25,14 @@ function UnitLevel() return LEVEL end
 L.execute(source("DruidKit/DruidKit_Rotation.lua"))
 L.execute(r"""
 for _,s in ipairs({"Cat Form","Bear Form","Claw","Rake","Rip","Ferocious Bite","Shred","Faerie Fire","Prowl","Pounce",
-  "Ravage","Dash","Rejuvenation","Regrowth","Healing Touch","Abolish Poison","Rebirth","Maul","Swipe","Demoralizing Roar","Enrage","Bash","Growl","Feral Charge","Entangling Roots"}) do BOOK[s]=true end
-SLOTS={[1]="Rejuvenation",[2]="Regrowth",[4]="Healing Touch",[74]="Rake",[75]="Claw",[76]="Rip",[77]="Ferocious Bite",[78]="Shred",[81]="Faerie Fire",[84]="Entangling Roots",
+  "Ravage","Dash","Rejuvenation","Regrowth","Healing Touch","Abolish Poison","Rebirth","Maul","Swipe","Demoralizing Roar","Enrage","Bash","Growl","Feral Charge","Entangling Roots","Nature's Grasp"}) do BOOK[s]=true end
+SLOTS={[1]="Rejuvenation",[2]="Regrowth",[4]="Healing Touch",[74]="Rake",[75]="Claw",[76]="Rip",[77]="Ferocious Bite",[78]="Shred",[81]="Faerie Fire",[84]="Nature's Grasp",
        [97]="Enrage",[98]="Swipe",[99]="Maul",[101]="Demoralizing Roar",[105]="Feral Charge"}
 r=DruidKit_Rotation()
 function names(f) local t={} for _,s in ipairs(f.steps) do t[#t+1]=s.spell.."="..(s.key or "") end return table.concat(t,",") end
 cat=names(r.forms[1]); bear=names(r.forms[2]); pre=""; for _,s in ipairs(r.forms[1].pre) do pre=pre..s.spell.."="..s.key.."," end
 heal=names(r.forms[3]); healTips=#r.forms[3].tips
-roots="" for _,t in ipairs(r.forms[1].tips) do if t.spell=="Entangling Roots" then roots=t.key end end
+roots="" for _,t in ipairs(r.forms[1].tips) do if t.spell=="Nature's Grasp" then roots=t.key end end
 -- level 40: Shifting Power known and talented Rend and Tear
 BOOK["Shifting Power"]=true; SLOTS[73]="Shifting Power"; TAL={{"Rend and Tear",5}}; LEVEL=40
 r2=DruidKit_Rotation(); cat2=names(r2.forms[1])
@@ -61,7 +61,7 @@ check(
     "healer card: Rejuvenation, Regrowth, Healing Touch with their keys, cure/Rebirth and party-card tips",
     (g.heal, g.healTips),
 )
-check(g.roots == "=", "Entangling Roots tip carries its cat key", g.roots)
+check(g.roots == "=", "Nature's Grasp tip carries its cat key (usable in forms)", g.roots)
 check(g.pre == "Prowl=,Faerie Fire=9,", "cat before the pull: Prowl, Faerie Fire (no Feral Charge yet)", g.pre)
 check(g.cat2.endswith("Shifting Power=1"), "level 40: Shifting Power joins on key 1", g.cat2)
 check("Rend and Tear" in g.rakeTip, "talented Rend and Tear shows in the Rake tip", g.rakeTip)

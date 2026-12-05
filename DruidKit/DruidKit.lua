@@ -121,7 +121,7 @@ local LAYOUT = {
   { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
   { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
   { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
-  { slot = 106, spell = "Entangling Roots" },    -- bear key 0: shifts you out and roots (4 Dec)
+  { slot = 106, spell = "Nature's Grasp" },      -- bear key 0: usable in forms (player, 5 Dec; was Entangling Roots)
   { slot = 107, spell = "Frenzied Regeneration" }, -- bear key -
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
@@ -133,7 +133,7 @@ local LAYOUT = {
   { slot = 79,  spell = "Prowl" },
   { slot = 80,  spell = "Dash" },
   { slot = 81,  spell = "Faerie Fire" },          -- key 9: free in Cat Form, open with it
-  { slot = 84,  spell = "Entangling Roots" },    -- cat key =: shifts you out and roots (4 Dec)
+  { slot = 84,  spell = "Nature's Grasp" },      -- cat key =: usable in forms (player, 5 Dec; was Entangling Roots)
   -- Prowling (stealth openers): plain spells, so auto attack doesn't break stealth early
   { slot = 87,  spell = "Ravage" },              -- key 3
   { slot = 86,  spell = "Pounce" },
@@ -579,8 +579,22 @@ local function addNewSpells()
   end
 end
 
+-- 5 Dec: cat = and bear 0 held Entangling Roots (4 Dec layout); Nature's Grasp is usable in forms, so it goes there.
+-- Once: take the Roots off those two keys (only if Roots is still what's there), the fill below puts Nature's Grasp.
+local function swapFormRoots()
+  if DruidKitDB.formRootsSwap then return end
+  DruidKitDB.formRootsSwap = 1
+  for _, slot in ipairs({ 84, 106 }) do
+    local kind, id = getActionInfo(slot)
+    local name = kind == "spell" and id and ((C_Spell and C_Spell.GetSpellName and safe(C_Spell.GetSpellName, id))
+      or (GetSpellInfo and safe(GetSpellInfo, id)))
+    if name == "Entangling Roots" then clearSlot(slot) end
+  end
+end
+
 fillEmptySlots = function()
   if GetShapeshiftForm and GetShapeshiftForm() ~= 0 then return nil end
+  pcall(swapFormRoots)
   local list, book = {}, spellbookNames()
   for _, e in ipairs(currentLayout()) do
     if e.spell and not hasAction(e.slot) and isKnown(e.spell, book) then

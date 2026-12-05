@@ -10,7 +10,7 @@
 --   * Bleeds are the core: Rake on everything, Rip at 5 combo points on targets that live long enough;
 --     Rend and Tear adds damage against bleeding targets.
 --   * Faerie Fire is baseline and castable in Cat and Bear Form for no cost (6 s cooldown).
---   * A caster spell pressed in a form shifts you out and casts it (Entangling Roots from the cat bar).
+--   * Nature's Grasp works in Cat and Bear Form (player, 5 Dec): it sits on cat = and bear 0.
 -- Read only: it never moves a spell or presses anything.
 
 local function try(fn, ...)
@@ -29,14 +29,17 @@ end
 
 -- what an action slot casts (a /startattack macro counts as its spell)
 local function slotSpell(slot)
-  local kind, id
-  if C_ActionBar and C_ActionBar.GetActionInfo then kind, id = try(C_ActionBar.GetActionInfo, slot) end
-  if not kind and GetActionInfo then kind, id = try(GetActionInfo, slot) end
+  local kind, id, sub
+  if C_ActionBar and C_ActionBar.GetActionInfo then kind, id, sub = try(C_ActionBar.GetActionInfo, slot) end
+  if not kind and GetActionInfo then kind, id, sub = try(GetActionInfo, slot) end
   if kind == "spell" and id then return spellName(id) end
   if kind == "macro" and id then
+    -- newer clients give the macro's spell ID here (subtype "spell"); older ones the macro's index
+    if sub == "spell" then return spellName(id) end
     local sid = GetMacroSpell and try(GetMacroSpell, id)
     if sid then return spellName(sid) end
-    return (GetMacroInfo and try(GetMacroInfo, id)) or nil
+    local name = GetMacroInfo and try(GetMacroInfo, id)
+    return type(name) == "string" and (name:match("^DK (.+)$") or name) or nil   -- "DK Rake": Druid Kit's melee macro
   end
   if kind == "item" and id and GetItemInfo then return (try(GetItemInfo, id)) end
 end
@@ -130,7 +133,7 @@ local function build()
     end
     if has("Shifting Power") then c.add("steps", "Shifting Power", "Energy 55 or less: Mana into 40 Energy", { anytime = true }) end
     c.add("tips", nil, "Two mobs: Bear Form, Swipe hits both")
-    c.add("tips", "Entangling Roots", "Root an add or runner (shifts you out)")
+    c.add("tips", "Nature's Grasp", "The next mob that hits you is rooted: for adds")
     c.add("tips", "Dash", "Escape or catch a runner")
     c.add("tips", "Cower", "Groups: the mob turns on you")
     if not has("Shifting Power") then c.add("tips", nil, "Out of Energy: wait a tick (2 s) or finish now") end
@@ -149,7 +152,7 @@ local function build()
     c.add("tips", "Bash", "Stun a healer or a caster")
     c.add("tips", "Growl", "A mob left you: taunt it back")
     c.add("tips", "Frenzied Regeneration", "Low health: rage into health")
-    c.add("tips", "Entangling Roots", "Root a runner (shifts you out)")
+    c.add("tips", "Nature's Grasp", "Root the next mob that hits you")
   end
 
   -- Healer (dungeons; healing mode, Alt+H) ------------------------------------------------------
@@ -176,10 +179,36 @@ local function build()
   return { level = level, forms = forms, mode = DruidKitDB and DruidKitDB.barMode == "heal" and "heal" or "cat" }
 end
 
+-- At logout WoW no longer answers what is on the bars, so every key would come out empty: keep the last rotation
+-- built while the bars could be read (refreshed on login, bar changes, new spells, levels and talents).
+local function anyKey(r)
+  for _, f in ipairs(r.forms or {}) do
+    for _, list in ipairs({ f.pre, f.steps, f.tips }) do
+      for _, s in ipairs(list or {}) do if s.key and s.key ~= "" then return true end end
+    end
+  end
+end
+
 function DruidKit_Rotation()
   local ok, r = pcall(build)
-  if ok then return r end
-  return { level = 0, forms = {}, error = tostring(r) }
+  if not ok then r = { level = 0, forms = {}, error = tostring(r) } end
+  if anyKey(r) then
+    if DruidKitDB then DruidKitDB.rotation = r end
+    return r
+  end
+  return (DruidKitDB and DruidKitDB.rotation) or r
+end
+
+do
+  local f = CreateFrame("Frame")
+  for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED",
+    "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED", "UPDATE_BINDINGS" }) do pcall(f.RegisterEvent, f, e) end
+  local queued = false
+  f:SetScript("OnEvent", function()
+    if queued or not (C_Timer and C_Timer.After) then return end
+    queued = true
+    C_Timer.After(2, function() queued = false; DruidKit_Rotation() end)
+  end)
 end
 
 function DruidKit_RotationCommand(arg)
