@@ -261,6 +261,7 @@ function DruidKitTrainerPinMixin:OnAcquired(p, x, y)
 end
 
 local provider
+local pinsPending = false
 local function addWorldMapProvider()
   if provider or not (WorldMapFrame and MapCanvasDataProviderMixin and WorldMapFrame.AddDataProvider) then return end
   provider = CreateFromMixins(MapCanvasDataProviderMixin)
@@ -273,6 +274,9 @@ local function addWorldMapProvider()
     pcall(map.AcquirePin, map, "DruidKitTrainerPinTemplate", data, x, y)
   end
   function provider:RefreshAllData()
+    -- Never in combat: adding pins makes the map call SetPassThroughButtons, which is blocked in combat, and the
+    -- taint then blocks the Blizzard UI ("Druid Kit has been blocked...", taint.log 1 Dec). After the fight.
+    if InCombatLockdown and InCombatLockdown() then pinsPending = true return end
     self:RemoveAllData()
     local map = self:GetMap()
     local cur = map:GetMapID()
@@ -301,8 +305,18 @@ local function addWorldMapProvider()
     end
   end
   WorldMapFrame:AddDataProvider(provider)
+  -- pins put off in combat or with the map closed: draw them when the map opens (after combat: PLAYER_REGEN_ENABLED below)
+  if WorldMapFrame.HookScript then
+    WorldMapFrame:HookScript("OnShow", function() if pinsPending then DruidKit_RefreshMapPins() end end)
+  end
 end
-DruidKit_RefreshMapPins = function() if provider then pcall(provider.RefreshAllData, provider) end end
+DruidKit_RefreshMapPins = function()
+  if not provider then return end
+  if InCombatLockdown and InCombatLockdown() then pinsPending = true return end
+  if WorldMapFrame and WorldMapFrame.IsShown and not WorldMapFrame:IsShown() then pinsPending = true return end  -- on open
+  pinsPending = false
+  pcall(provider.RefreshAllData, provider)
+end
 
 -- Minimap --------------------------------------------------------------------------
 local OUTDOOR = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 }
@@ -412,6 +426,7 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("TRAINER_SHOW")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 for _, e in ipairs({ "GOSSIP_SHOW", "MERCHANT_SHOW", "BANKFRAME_OPENED", "AUCTION_HOUSE_SHOW", "TAXIMAP_OPENED", "MAIL_SHOW",
                      "CONFIRM_BINDER", "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" }) do pcall(ev.RegisterEvent, ev, e) end
 local CLASSIC_EVENT = { BANKFRAME_OPENED = "bank", AUCTION_HOUSE_SHOW = "ah", TAXIMAP_OPENED = "fly", MAIL_SHOW = "mail", CONFIRM_BINDER = "inn" }
@@ -422,6 +437,10 @@ local function interactionCat(t)
   elseif t == E.MailInfo then return "mail" elseif t == E.Binder or t == E.Innkeeper then return "inn" end
 end
 ev:SetScript("OnEvent", function(_, e, a1)
+  if e == "PLAYER_REGEN_ENABLED" then
+    if pinsPending and DruidKit_RefreshMapPins then DruidKit_RefreshMapPins() end
+    return
+  end
   if DB and e ~= "PLAYER_LOGIN" and e ~= "TRAINER_SHOW" then
     local cat = CLASSIC_EVENT[e] or (e == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" and interactionCat(a1))
     if cat then pcall(learnPlace, cat); return end

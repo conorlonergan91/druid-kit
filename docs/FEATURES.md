@@ -51,8 +51,11 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk mount` (`/dk gold`) | Mount money line. |
 | `/dk pack [off]` | Dungeon packing in Bank check on or off. |
 | `/dk go` (`/dk goto`) | Open or close Go to. |
+| `/dk rotation [cat\|bear]` (`/dk rot`) | Your rotation for your level, spells and talents, with the key of each step (DruidPad shows it on its Rotation page). |
+| `/dk refill [on\|off]` | A potion or food button that runs out gets the best one of the same kind from your bags (out of combat; on by default). |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
 | `/dk party test\|on\|off\|size compact\|small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
+| `/dk pad keys` / `/dk pad save` / `/dk pad` / `/dk pad status on\|off\|reset` | DruidPad (iPhone pad): bind the party and Options keys (refused in combat, free keys only), note where every button is, pad status, the status line (mode, gear set worn, party view, auto-Greed). See DruidPad. |
 | `/dk catchup [LEVEL\|NAME]` | Catch-up target: a level, a friend or guild member by name, or blank for your highest friend. |
 | `/dk tracker on\|off`, `/dk hud on\|off`, `/dk rest on\|off` | Show or hide the helper panels. |
 | `/dk unlock` / `/dk lock` | Show the helper panels and party preview so you can drag them / lock them again. |
@@ -424,6 +427,93 @@ Touch, Alt Abolish Poison.
 - A dragged spot is kept in screen units, so a size change doesn't move it (spots from older versions were saved at
   full size).
 - Errors are logged to the saved variables instead of breaking the view.
+
+## DruidPad (iPhone action pad)
+
+**Open:** `/dk pad keys` once (out of combat), reload, then open **DruidPad** on the Mac (built once with
+`sh druidpad/app/install.sh`; a menu bar app) and open its phone link on the iPhone. Setup: `druidpad/README.md`. The addon part is `DruidKit_Pad.lua` (a new file: full
+quit, not /reload, the first time).
+
+**What it does:** the phone shows your own buttons, cut live out of the Mac's screen (so icons, cooldown sweeps,
+range and "not enough mana" look exactly as in game), and pressing one presses that button's key on the Mac.
+Pages: **Fight** (bar keys 1-3 and 6-8 down the left edge, 4/5/9/-/=/Attack down the right, forms and extras in the
+middle; key 3 marked MAIN), **Party** (the party view's cards; tap a spell button on a card to cast it on that
+person, the portrait's P/C/!/T/R for the fixes, anywhere else on the card to target them), **Utility** (the Shift
+row), **Kit** (Druid Kit's own keys) and **Options** (healer / bear mode, save healer / bear gear, party view on / off
+/ preview, auto-Greed on / off, reload). Layout: `druidpad/layout.json`.
+
+Party keys (`/dk pad keys`): one hidden secure button per card button copies that button's spell slot and person
+out of combat, and gets a key: person 1 (you) plain, 2 Shift, 3 Ctrl, 4 Alt, 5 Ctrl+Shift, on Numpad 1-7 (the card's
+spell buttons), Numpad 8 Cure Poison, 9 Remove Curse, 0 Mark of the Wild, `.` Thorns, `+` Revive/Rebirth, `-` target.
+A MacBook has no numpad, so these keys are free; the phone sends them. Options keys: Ctrl+Opt + Numpad 1-0, one
+hidden macro button per Druid Kit command (`/dk heal`, `/dk bear`, `/dk healset`, `/dk bearset`, `/dk party
+on|off|test`, `/dk autoroll on|off`, `/reload`).
+
+**Expected behaviour**
+
+- One tap = one keypress = one action. Nothing repeats, chains or runs on a timer, and the Mac only presses keys
+  that Druid Kit saved for a button, only while WoW is the front window.
+- `/dk pad keys` is refused in combat, binds only keys nothing else uses (and names the ones it left), keeps a key
+  you chose yourself, saves the bindings once and ends with the reload popup. Running it again changes nothing.
+- Every /reload and logout writes where each button is (`DruidKitDB.pad`): bars, stance bar, the party cards and
+  their buttons, Druid Kit's keys, and the name of every spell on each form's bar. Solo, the card places from the
+  last save in a party are kept. Moved the party view or a bar? /reload so the phone knows.
+- Proxies follow each card button the moment the party view changes it (spell, person, shown or hidden), and keep
+  the last copy through combat (the party view can't change in combat either). A tap where the game wouldn't take
+  a click, such as a hidden ! or T, or P, C or R out of combat, or an empty spell button, targets that person,
+  just as a click there does in game.
+- Two taps at once are sent one after the other, so their Shift/Ctrl/Alt never mix.
+- Status line (in game, top right; Shift+drag to move, `/dk pad status on|off|reset`): mode (HEALING / QUESTING
+  (bear)), whether you wear that mode's whole saved set ("! Gear: only 9 of 14 healing pieces on (you wear the
+  questing set)"), party view on/off, auto-Greed on/off, all in words, updated every second and on gear changes.
+  The phone's Options page shows it live at the top (a picture, like the buttons).
+- Controller (Joy-Cons): WoW Forever's own Gamepad UI (Options > Gameplay > Gamepad) does interact, bags,
+  vendors, quests, menus and targeting; spells stay on the phone. `/dk pad gamepad` says how to turn it on and
+  whether old DruidPad pad bindings are left; `/dk pad gamepad off` (out of combat) removes exactly those (yours stay),
+  sets GamePadEmulateShift/Ctrl back to PADLTRIGGER/PADLSHOULDER where they were NONE, saves once, reload popup.
+- Phone bar (`/dk pad bar on|off|reset`, Shift+drag): while the Gamepad UI hides Blizzard's bars (their keys still
+  cast), Druid Kit shows a display-only copy (main bar by form page, Shift row slots 61-72, bottom-right 49-60, forms
+  with a white frame on the active one; cooldowns, range, mana) and the save points the phone's bar tiles at it.
+  Hides itself when ActionButton1 is visible again. No clicks, no secure frames.
+- Phone corner (`/dk pad corner on|off|reset`, on by default): the phone bar (when shown), the status line and the
+  steps window stacked top left at 70% scale; Shift+drag the phone bar or status line moves the block; off puts
+  the steps window back with DruidKitPos and scale 1. In the corner the steps window is compact
+  (`DruidKit_StepsCompact`): the buttons the phone's Steps page has are hidden, one row (Lore, Keys, Vendor, Buff,
+  Hide), at least 150 tall so the phone's picture keeps fitting. Steps page on the phone: the steps window live (two thirds of
+  the page) and its buttons as keys: Back, Done, Skip, < Prev, Now, Next >, Go (Ctrl+Opt+Shift + Numpad 8 9 0 . + -
+  /), plain buttons calling DruidKit_StepBack/Done/Skip/View/Go.
+- Restarts: DruidPad re-execs itself (same process, so DruidPad.app keeps Accessibility and Screen Recording) when
+  its own files change (2 s after the last write), from the menu bar's Restart DruidPad, or from the phone's Options
+  > Restart DruidPad on the Mac (POST /restart with the link's token; second tap to confirm). /status carries the
+  start time; the phone reloads its page when it changes.
+- Options: one tap = one command. Reload and saving a gear set ask first: the first tap only changes the button to
+  "Tap again: ...", and the second tap within 3 s sends the key. Healer / Bear mode in combat waits for the end of
+  the fight (Druid Kit's own queue).
+- No picture of the party cards (no Screen Recording yet): each card says so, and a tap on it only targets that
+  person. The phone never casts a spell it can't show you.
+- Phone tiles: the picture fills the tile and the spell's name sits under it (★ = MAIN, a shape as well as the gold
+  border); without pictures the name is shown big instead. The name is the caster spell: in Bear or Cat the
+  picture shows the form's spell, the name stays.
+- Party page: one row per person (their card's top part, then their spell buttons as big tiles, tapped by name, not
+  by place), sized to fill the screen; a pet's row sits under its owner at 85% height, with target and three heal
+  tiles (pictures borrowed from the same spell on a card). Pet keys: Opt+Shift + Numpad 1-0 . + -, then
+  Ctrl+Opt+Shift + Numpad 1-7 (/dk pad keys, free keys only).
+- `/dk pad` (and the other `/dk` commands) work as before: the pad command is added without changing Druid Kit's.
+- On the phone, a button with no key says "no key"; a button not on screen shows its spell name instead of a picture;
+  the status box says in words what was cast ("Rejuvenation on card 2"; card 1 is you), or why nothing was
+  ("WoW not in front", "Mac not reachable").
+- Forms: the main bar keys follow Bear, Cat, Prowl and Moonkin by themselves (the pictures are the real bar; a tap
+  sends the same key, the game casts that form's spell). Without pictures each key lists its spell per form, and
+  so does the message after a tap ("Moonfire / Bear Maul"), whatever form you were in at /reload.
+- The phone's status box shows one thing at a time, most important first: no pad map, WoW not in front,
+  names only (and why there are no pictures), or connected. "No party cards" shows on the Party page only, so
+  playing solo is quiet. The phone stays awake while the page is open: the Wake Lock where the page is https, otherwise a
+  tiny silent looping video started by the first tap (plain http on the Wi-Fi gets no Wake Lock).
+- DruidPad.app: Accessibility and Screen Recording go to DruidPad, never to Terminal. Its menu bar item reads
+  "DruidPad", or "DruidPad !" when something needs you, and its menu says in words whether keys and pictures are
+  allowed, what the pad map holds and when it was saved, whether the phone is connected and whether WoW is in
+  front. Opening DruidPad again while it runs shows the phone link page. The phone link page and token are readable by
+  you only.
 
 ## Helpers: HUD, rest prompt, catch-up, professions
 

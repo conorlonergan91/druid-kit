@@ -289,3 +289,13 @@ A flight or a hearth the character doesn't have turns into a long walk. The rout
 - Never say a spell is missing from `DruidKitDB.knownSpells`: it holds only bar-layout spells, from the last check.
   Read `ClaudeProgressDB[char].spellbook` (every spellbook spell, saved since 22 Nov). If it isn't there yet, ask the
   player to /reload once, or say plainly that it can't be checked.
+
+## v23 — check how each quest starts and whether it can fail (3 Dec)
+- A giver in the data is not proof the quest is offered on talking. Before routing an `accept`, check the start condition:
+  escort/patrol events (Jungle Secrets 215: Private Thorsen offers it only after you save him from the Kurzen Agent ambush
+  on his patrol, ~40,8 STV), items that start quests, faction/rep, class, prerequisite chains.
+- Check whether a quest can fail: timers and "fail on death". QuestieDB has NO timer data, so absence of a timer proves
+  nothing: search a source. MacKreel's Moonshine 647 is timed (player, 3 Dec): route the delivery straight after the accept,
+  nothing in between.
+- Event-gated starts go in as optional `note` steps with how to trigger them, never as a blocking `accept`.
+- When the player says an NPC has no quest, look up the start condition before deciding the quest isn't in Forever.

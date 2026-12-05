@@ -146,6 +146,18 @@
    "x": 62.5,
    "y": 37.0,
    "fm": true
+  },
+  "Theramore": {
+   "zone": "Dustwallow Marsh",
+   "x": 67.5,
+   "y": 51.3,
+   "fm": true
+  },
+  "Razorfen Kraul": {
+   "zone": "The Barrens",
+   "x": 42.9,
+   "y": 90.2,
+   "fm": false
   }
  },
  "edges": [
@@ -501,6 +513,41 @@
    "min": 4,
    "how": "flight",
    "note": "Forever: gryphon between the two cities once both flight paths are known; faster than tram + walking"
+  },
+  {
+   "a": "Menethil",
+   "b": "Theramore",
+   "min": 12,
+   "how": "boat",
+   "board": {
+    "Menethil": [
+     "Wetlands",
+     4.6,
+     57.2,
+     "end of the long Menethil pier (two ships use it: check the destination)"
+    ],
+    "Theramore": [
+     "Dustwallow Marsh",
+     71.5,
+     56.4,
+     "Theramore docks"
+    ]
+   },
+   "note": "method.gg Forever travel routes: Menethil <-> Theramore"
+  },
+  {
+   "a": "Theramore",
+   "b": "Ratchet",
+   "min": 4,
+   "how": "flight",
+   "note": "Forever: Ratchet links Alliance-side only to Theramore and Talrendis Point (allthings.how flight table, Dec 2026)"
+  },
+  {
+   "a": "Ratchet",
+   "b": "Razorfen Kraul",
+   "min": 14,
+   "how": "walk",
+   "note": "south through the Barrens, east of Camp Taurajo"
   }
  ],
  "zone_yards": {

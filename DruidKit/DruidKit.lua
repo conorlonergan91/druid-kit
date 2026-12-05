@@ -43,6 +43,10 @@ local POS = {
   bags     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitBagCheck" },
   bank     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitBankCheck" },
   loot     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitLootHelp" },
+  -- DruidPad (iPhone pad): the status line, and the phone bar and corner the phone reads (top left, where it looks)
+  padstatus = { "TOPRIGHT", "TOPRIGHT", -16, -235, frame = "DruidKitStatus" },
+  phonebar  = { "TOPLEFT", "TOPLEFT", 12, -130, frame = "DruidKitPhoneBar" },
+  padcorner = { "TOPLEFT", "TOPLEFT", 12, -130, frame = "DruidKitPhoneCorner" },
 }
 local BYFRAME = {}
 for name, p in pairs(POS) do BYFRAME[p.frame] = name end
@@ -113,25 +117,28 @@ local LAYOUT = {
   { slot = 101, spell = "Demoralizing Roar" },
   { slot = 102, spell = "Bash", melee = true },
   { slot = 103, spell = "Growl" },
-  { slot = 104, spell = "Faerie Fire (Feral)" },
+  { slot = 104, spell = "Faerie Fire" },          -- Forever: baseline, free in Bear and Cat Form (no "(Feral)" version)
   { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
   { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
   { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
+  { slot = 106, spell = "Entangling Roots" },    -- bear key 0: shifts you out and roots (4 Dec)
+  { slot = 107, spell = "Frenzied Regeneration" }, -- bear key -
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },
   { slot = 76,  spell = "Rip", melee = true },
-  { slot = 73,  spell = "Tiger's Fury" },
+  { slot = 73,  spell = "Shifting Power" },      -- key 1: Forever replaced Tiger's Fury; talent at 40 (Mana -> 40 Energy)
   { slot = 77,  spell = "Ferocious Bite", melee = true },
   { slot = 78,  spell = "Shred", melee = true },
   { slot = 79,  spell = "Prowl" },
   { slot = 80,  spell = "Dash" },
-  { slot = 81,  spell = "Faerie Fire (Feral)" },
+  { slot = 81,  spell = "Faerie Fire" },          -- key 9: free in Cat Form, open with it
+  { slot = 84,  spell = "Entangling Roots" },    -- cat key =: shifts you out and roots (4 Dec)
   -- Prowling (stealth openers): plain spells, so auto attack doesn't break stealth early
   { slot = 87,  spell = "Ravage" },              -- key 3
   { slot = 86,  spell = "Pounce" },
   { slot = 88,  spell = "Shred" },
-  { slot = 85,  spell = "Tiger's Fury" },
+  { slot = 85,  spell = "Shifting Power" },
   -- bottom-left bar: R, then Shift+1..8
   { slot = 61,  spell = "Attack" },
   { slot = 62,  spell = "Abolish Poison" },      -- Forever has no Cure Poison; bottom-left, no key: click it
@@ -144,7 +151,8 @@ local LAYOUT = {
   -- bottom-right bar: Shift+F
   { slot = 49,  spell = "Nature's Grasp" },
 }
--- Slots 65 (Shift+3, food) and 68 (Shift+6, potion) are left for you: drag food and potions there.
+-- Slots 65 (Shift+3, food) and 68 (Shift+6, potion) are left for you: drag food and potions there. When one runs
+-- out, DruidKit_Refill.lua puts the next best of the same kind from your bags there (/dk refill).
 
 -- Healing preset: only the caster bar (keys 1 to =) changes. Bear bar and Shift keys stay the same.
 local LAYOUT_HEAL = {
@@ -585,7 +593,7 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Healing mode / questing mode: bars and gear swap together
---   /dk heal  /dk quest  (or Alt+H to toggle)   /dk healset  /dk questset
+--   /dk heal  /dk cat (or quest/bear)  (or Alt+H to toggle)   /dk healset  /dk catset (or questset)
 -- ---------------------------------------------------------------------------
 local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
 
@@ -597,7 +605,7 @@ local function saveGearSet(mode)
     if link then set[slot] = link; n = n + 1 end
   end
   DruidKitDB.gearSets[mode] = set
-  say(("saved %d pieces as your %s set. Bag check will keep them, and Bank check offers to store them when you're in the other mode."):format(n, mode == "heal" and "healing" or "questing"))
+  say(("saved %d pieces as your %s set. Bag check will keep them, and Bank check offers to store them when you're in the other mode."):format(n, mode == "heal" and "healing" or "Cat"))
 end
 
 -- No set saved for this mode: wear the best pieces from your bags for it, then save what you wear as the set.
@@ -611,7 +619,7 @@ local function buildGearSet(mode)
     if C_Item and C_Item.EquipItemByName then safe(C_Item.EquipItemByName, e.link) else safe(EquipItemByName, e.link) end
     table.insert(names, (e.link:match("%[(.-)%]") or "?"))
   end
-  if #names > 0 then say("wearing your best " .. (mode == "heal" and "healing" or "questing") .. " pieces: " .. table.concat(names, ", ") .. ".") end
+  if #names > 0 then say("wearing your best " .. (mode == "heal" and "healing" or "Cat") .. " pieces: " .. table.concat(names, ", ") .. ".") end
   C_Timer.After(1.5, function() saveGearSet(mode) end)
   return #names
 end
@@ -654,7 +662,7 @@ local function switchMode(mode, explicit)
       local m, ex = queuedMode, queuedExplicit; queuedMode, queuedExplicit = nil, nil
       if m and (ex or m ~= (DruidKitDB.barMode or "quest")) then switchMode(m, ex) end
     end, "mode")
-    local name = mode == "heal" and "Healing" or "Questing"
+    local name = mode == "heal" and "Healing" or "Cat"
     if mode ~= (DruidKitDB.barMode or "quest") then say(name .. " mode after combat.")
     elseif explicit then say("stays in " .. name:lower() .. " mode: gear re-worn after combat.")
     else say("stays in " .. name:lower() .. " mode.") end
@@ -677,8 +685,8 @@ local function switchMode(mode, explicit)
   end
   DruidKitDB.knownSpells = knownLayoutSpells()
   local missing, noSet = wearGearSet(mode)
-  local label = mode == "heal" and "Healing mode" or "Questing mode"
-  local gear = noSet and ("no " .. (mode == "heal" and "healing" or "questing") .. " set saved yet (/dk " .. mode .. "set)")
+  local label = mode == "heal" and "Healing mode" or "Cat mode"
+  local gear = noSet and ("no " .. (mode == "heal" and "healing" or "Cat") .. " set saved yet (/dk " .. (mode == "heal" and "heal" or "cat") .. "set)")
     or (missing > 0 and (missing .. " set piece(s) not in your bags: check the bank")
       or (switched and "gear swapped" or "gear re-worn"))
   say(label .. (switched and ": bars switched, " or ": ") .. gear .. ".")
@@ -689,7 +697,7 @@ end
 function DruidKit_ToggleMode()
   switchMode(((queuedMode or DruidKitDB.barMode) == "heal") and "quest" or "heal")
 end
-BINDING_NAME_DRUIDKIT_TOGGLEMODE = "Switch healing / questing mode"
+BINDING_NAME_DRUIDKIT_TOGGLEMODE = "Switch healing / Cat mode"
 
 -- ---------------------------------------------------------------------------
 -- Find Herbs after death
@@ -779,6 +787,10 @@ SlashCmdList["DRUIDKIT"] = function(msg)
     outOfCombat(applyGuideLayout, "Bar layout")
   elseif cmd == "keymap" then
     if DruidKit_ShowKeymap then DruidKit_ShowKeymap() end
+  elseif cmd == "refill" then
+    if DruidKit_RefillCommand then DruidKit_RefillCommand(rest and rest:lower() or nil) end
+  elseif cmd == "rotation" or cmd == "rot" then
+    if DruidKit_RotationCommand then DruidKit_RotationCommand(rest and rest:lower() or nil) end
   elseif cmd == "newspells" then
     outOfCombat(function()
       local list = fillEmptySlots()
@@ -794,15 +806,15 @@ SlashCmdList["DRUIDKIT"] = function(msg)
     end, "Placing new spells")
   elseif cmd == "heal" then
     switchMode("heal", true)
-  elseif cmd == "quest" or cmd == "bear" then
+  elseif cmd == "cat" or cmd == "quest" or cmd == "bear" then
     switchMode("quest", true)
   elseif cmd == "healset" and (rest or ""):lower() == "best" then
     buildGearSet("heal")
-  elseif cmd == "questset" and (rest or ""):lower() == "best" then
+  elseif (cmd == "catset" or cmd == "questset") and (rest or ""):lower() == "best" then
     buildGearSet("quest")
   elseif cmd == "healset" then
     saveGearSet("heal")
-  elseif cmd == "questset" or cmd == "bearset" then
+  elseif cmd == "catset" or cmd == "questset" or cmd == "bearset" then
     saveGearSet("quest")
   elseif cmd == "save" and rest ~= "" then
     DruidKitDB.layouts[rest] = captureBars()
@@ -836,7 +848,7 @@ SlashCmdList["DRUIDKIT"] = function(msg)
   elseif (cmd == "steps" or cmd == "auto" or cmd == "arrow") and DruidKit_StepsCommand then
     DruidKit_StepsCommand(cmd == "steps" and rest or cmd)
   elseif not (DruidKit_HelperCommand and DruidKit_HelperCommand(cmd, rest)) then
-    say("/dk bars \194\183 heal \194\183 quest \194\183 healset \194\183 questset \194\183 save NAME \194\183 load NAME \194\183 list \194\183 herbs \194\183 bags \194\183 Full list: Help tab (Alt+6)")
+    say("/dk bars \194\183 heal \194\183 cat \194\183 healset \194\183 catset \194\183 save NAME \194\183 load NAME \194\183 list \194\183 herbs \194\183 bags \194\183 Full list: Help tab (Alt+6)")
     say("/dk steps (show or hide steps + arrow, Alt+N) \194\183 steps reset \194\183 steps unskip \194\183 steps log \194\183 auto (quest auto accept/hand-in) \194\183 arrow")
     say("/dk catchup [level] \194\183 tracker/hud/rest/trainers on or off \194\183 unlock \194\183 lock \194\183 resetpos [name]")
   end
@@ -1290,7 +1302,7 @@ local function setDefaultModeKey()
   if current == nil or current == "" then
     safe(SetBinding, "ALT-H", "DRUIDKIT_TOGGLEMODE")
     safe(SaveBindings, GetCurrentBindingSet and GetCurrentBindingSet() or 1)
-    say("Alt+H switches between healing and questing mode.")
+    say("Alt+H switches between healing and Cat mode.")
   end
 end
 

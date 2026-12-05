@@ -12,3 +12,5 @@ planner/db.json
 planner/data/
 planner/eval/reference.json
 planner/eval/quests.csv
+# DruidPad phone link token
+druidpad/.druidpad_token

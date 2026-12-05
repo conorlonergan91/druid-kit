@@ -63,8 +63,74 @@ function S.window(name, title, icon, w, h)
   f.footer:SetJustifyH("LEFT")
 
   f.pool = { header = {}, item = {}, note = {} }
+  S.gamepadNav(f)
   f:Hide()
   return f
+end
+
+-- Controller: while a Druid Kit window is open, d-pad up/down picks a row (its tooltip shows), left/right page the
+-- list, the confirm button (bottom face button) presses the row's button, the back button closes the window.
+-- Other buttons go on to the game. Frames get gamepad buttons only while shown.
+local NAV_BUTTONS = { PADDUP = -1, PADDDOWN = 1 }
+local function navList(f)
+  local out = {}
+  for _, h in ipairs(f.pool.header) do if h:IsShown() and h.btn:IsShown() then out[#out + 1] = h end end
+  for _, r in ipairs(f.pool.item) do if r:IsShown() then out[#out + 1] = r end end
+  table.sort(out, function(a, b) return (a.navOrder or 0) < (b.navOrder or 0) end)
+  return out
+end
+local function navShow(f, row)
+  if f.navRow and f.navRow.sel then f.navRow.sel:Hide() end
+  if f.navRow and f.navRow.link then GameTooltip:Hide() end
+  f.navRow = row
+  if not row then return end
+  if not row.sel then
+    row.sel = row:CreateTexture(nil, "ARTWORK", nil, 0); row.sel:SetAllPoints()
+    row.sel:SetColorTexture(S.ORANGE[1], S.ORANGE[2], S.ORANGE[3], 0.22)
+  end
+  row.sel:Show()
+  local sc = f.scroll
+  if sc and row.navY then   -- keep the row in view
+    local top, view = -row.navY, sc:GetHeight() or 300
+    local cur, max = sc:GetVerticalScroll() or 0, sc:GetVerticalScrollRange() or 0
+    if top < cur then sc:SetVerticalScroll(math.max(0, top - 8))
+    elseif top + 40 > cur + view then sc:SetVerticalScroll(math.min(max, top + 48 - view)) end
+  end
+  if row.link then GameTooltip:SetOwner(row, "ANCHOR_LEFT"); GameTooltip:SetHyperlink(row.link); GameTooltip:Show() end
+end
+function S.gamepadNav(f)
+  -- Off: EnableGamePadButton is reserved for Blizzard's UI here ("Druid Kit was blocked from an action only
+  -- available to the Blizzard UI", 1 Dec), so addon windows can't take controller buttons. Kept for if that changes.
+  if true then return end
+  if not f.EnableGamePadButton then return end
+  f:HookScript("OnShow", function(self)
+    pcall(self.EnableGamePadButton, self, true)
+    if self.SetPropagateKeyboardInput and not InCombatLockdown() then pcall(self.SetPropagateKeyboardInput, self, true) end
+  end)
+  f:HookScript("OnHide", function(self) pcall(self.EnableGamePadButton, self, false); navShow(self, nil) end)
+  f:SetScript("OnGamePadButtonDown", function(self, button)
+    local handled = true
+    local list = navList(self)
+    local at = 0
+    for i, r in ipairs(list) do if r == self.navRow then at = i end end
+    if NAV_BUTTONS[button] then
+      if #list > 0 then navShow(self, list[math.max(1, math.min(#list, (at == 0 and 0 or at) + NAV_BUTTONS[button]))]) end
+    elseif button == "PADDLEFT" or button == "PADDRIGHT" then
+      local sc = self.scroll
+      if sc then
+        local step = (sc:GetHeight() or 300) * 0.8 * (button == "PADDLEFT" and -1 or 1)
+        sc:SetVerticalScroll(math.max(0, math.min(sc:GetVerticalScrollRange() or 0, (sc:GetVerticalScroll() or 0) + step)))
+      end
+    elseif button == "PAD1" then
+      local r = self.navRow
+      if r and r.btn and r.btn:IsShown() and r.btn:IsEnabled() then r.btn:Click() end
+    elseif button == "PAD2" then
+      self:Hide()
+    else
+      handled = false
+    end
+    if self.SetPropagateKeyboardInput and not InCombatLockdown() then pcall(self.SetPropagateKeyboardInput, self, not handled) end
+  end)
 end
 
 -- Always-on boxes (step window): dark forest backdrop, a faint Restoration tree, a bark-brown border, a leaf-green
@@ -126,6 +192,7 @@ end
 -- Layout helper: call begin(), then header/item/note in order, then finish().
 function S.begin(f)
   f.y = -4
+  f.navCount = 0
   f.used = { header = 0, item = 0, note = 0 }
   f.stripe = false
 end
@@ -135,6 +202,8 @@ local function take(f, kind, make)
   local p = f.pool[kind][f.used[kind]]
   if not p then p = make(); f.pool[kind][f.used[kind]] = p end
   p:ClearAllPoints()
+  f.navCount = (f.navCount or 0) + 1
+  p.navOrder, p.navY = f.navCount, f.y
   p:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, f.y)
   p:SetPoint("RIGHT", f.list, "RIGHT", 0, 0)
   p:Show()
