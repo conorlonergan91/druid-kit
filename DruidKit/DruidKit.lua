@@ -43,6 +43,10 @@ local POS = {
   bags     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitBagCheck" },
   bank     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitBankCheck" },
   loot     = { "RIGHT", "RIGHT", -240, 0, frame = "DruidKitLootHelp" },
+  -- DruidPad (iPhone pad): the status line, and the phone bar and corner the phone reads (top left, where it looks)
+  padstatus = { "TOPRIGHT", "TOPRIGHT", -16, -235, frame = "DruidKitStatus" },
+  phonebar  = { "TOPLEFT", "TOPLEFT", 12, -130, frame = "DruidKitPhoneBar" },
+  padcorner = { "TOPLEFT", "TOPLEFT", 12, -130, frame = "DruidKitPhoneCorner" },
 }
 local BYFRAME = {}
 for name, p in pairs(POS) do BYFRAME[p.frame] = name end
@@ -113,25 +117,28 @@ local LAYOUT = {
   { slot = 101, spell = "Demoralizing Roar" },
   { slot = 102, spell = "Bash", melee = true },
   { slot = 103, spell = "Growl" },
-  { slot = 104, spell = "Faerie Fire (Feral)" },
+  { slot = 104, spell = "Faerie Fire" },          -- Forever: baseline, free in Bear and Cat Form (no "(Feral)" version)
   { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
   { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
   { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
+  { slot = 106, spell = "Entangling Roots" },    -- bear key 0: shifts you out and roots (4 Dec)
+  { slot = 107, spell = "Frenzied Regeneration" }, -- bear key -
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },
   { slot = 76,  spell = "Rip", melee = true },
-  { slot = 73,  spell = "Tiger's Fury" },
+  { slot = 73,  spell = "Shifting Power" },      -- key 1: Forever replaced Tiger's Fury; talent at 40 (Mana -> 40 Energy)
   { slot = 77,  spell = "Ferocious Bite", melee = true },
   { slot = 78,  spell = "Shred", melee = true },
   { slot = 79,  spell = "Prowl" },
   { slot = 80,  spell = "Dash" },
-  { slot = 81,  spell = "Faerie Fire (Feral)" },
+  { slot = 81,  spell = "Faerie Fire" },          -- key 9: free in Cat Form, open with it
+  { slot = 84,  spell = "Entangling Roots" },    -- cat key =: shifts you out and roots (4 Dec)
   -- Prowling (stealth openers): plain spells, so auto attack doesn't break stealth early
   { slot = 87,  spell = "Ravage" },              -- key 3
   { slot = 86,  spell = "Pounce" },
   { slot = 88,  spell = "Shred" },
-  { slot = 85,  spell = "Tiger's Fury" },
+  { slot = 85,  spell = "Shifting Power" },
   -- bottom-left bar: R, then Shift+1..8
   { slot = 61,  spell = "Attack" },
   { slot = 62,  spell = "Abolish Poison" },      -- Forever has no Cure Poison; bottom-left, no key: click it
@@ -144,7 +151,8 @@ local LAYOUT = {
   -- bottom-right bar: Shift+F
   { slot = 49,  spell = "Nature's Grasp" },
 }
--- Slots 65 (Shift+3, food) and 68 (Shift+6, potion) are left for you: drag food and potions there.
+-- Slots 65 (Shift+3, food) and 68 (Shift+6, potion) are left for you: drag food and potions there. When one runs
+-- out, DruidKit_Refill.lua puts the next best of the same kind from your bags there (/dk refill).
 
 -- Healing preset: only the caster bar (keys 1 to =) changes. Bear bar and Shift keys stay the same.
 local LAYOUT_HEAL = {
@@ -779,6 +787,10 @@ SlashCmdList["DRUIDKIT"] = function(msg)
     outOfCombat(applyGuideLayout, "Bar layout")
   elseif cmd == "keymap" then
     if DruidKit_ShowKeymap then DruidKit_ShowKeymap() end
+  elseif cmd == "refill" then
+    if DruidKit_RefillCommand then DruidKit_RefillCommand(rest and rest:lower() or nil) end
+  elseif cmd == "rotation" or cmd == "rot" then
+    if DruidKit_RotationCommand then DruidKit_RotationCommand(rest and rest:lower() or nil) end
   elseif cmd == "newspells" then
     outOfCombat(function()
       local list = fillEmptySlots()

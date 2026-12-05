@@ -457,12 +457,18 @@ local function line(f, size, y)
   t:SetPoint("TOPLEFT", 12, y); t:SetPoint("RIGHT", -10, 0); t:SetJustifyH("LEFT")
   return t
 end
+-- Default spots live in DruidKitPos.DEFAULT (DruidKit.lua), like every other Druid Kit window.
+local function homeSpot(f, name)
+  local d = DruidKitPos and DruidKitPos.DEFAULT and DruidKitPos.DEFAULT[name]
+  f:ClearAllPoints()
+  if d then f:SetPoint(d[1], UIParent, d[2], d[3], d[4]) else f:SetPoint("CENTER") end
+end
 local function buildStatus()
   local f = CreateFrame("Frame", "DruidKitStatus", UIParent, "BackdropTemplate")
   f:SetSize(340, 80); f:SetFrameStrata("MEDIUM"); f:SetClampedToScreen(true)
   local pos = statusPos()
   if pos.point then f:SetPoint(pos.point, UIParent, pos.point, pos.x or 0, pos.y or 0)
-  else f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -235) end
+  else homeSpot(f, "padstatus") end
   if DruidKitStyle and DruidKitStyle.druidPanel then pcall(DruidKitStyle.druidPanel, f, 28) end   -- Druid Kit's look
   f.l1 = line(f, 16, -8); f.l1:SetPoint("TOPLEFT", 32, -8); f.l1:SetTextColor(0.85, 0.68, 0.3)   -- beside the crest
   f.l2 = line(f, 14, -34)
@@ -494,7 +500,7 @@ local function statusCommand(arg)
   elseif arg == "on" then p.hidden = nil; if statusFrame then statusFrame:Show(); updateStatus() end; say("status line on (Shift+drag to move).")
   elseif arg == "reset" then
     p.point, p.x, p.y = nil, nil, nil
-    if statusFrame then statusFrame:ClearAllPoints(); statusFrame:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -16, -235) end
+    if statusFrame then homeSpot(statusFrame, "padstatus") end
     say("status line back in its place.")
   else
     local l1, l2, l3 = DruidKit_PadStatusLines()
@@ -795,7 +801,7 @@ local function pbUpdate()
 end
 DruidKit_PadBarUpdate = pbUpdate
 
-local function pbHome(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -130) end
+local function pbHome(f) homeSpot(f, "phonebar") end
 local function buildPhoneBar()
   local rows = #PB_ROWS
   local f = CreateFrame("Frame", "DruidKitPhoneBar", UIParent)
@@ -871,7 +877,7 @@ local function cornerSettings()
   return DruidKitDB.padCorner
 end
 local function cornerOn() return not cornerSettings().off end
-local function cornerHome(f) f:ClearAllPoints(); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 12, -130) end
+local function cornerHome(f) homeSpot(f, "padcorner") end
 
 local stepsTaken = false
 local rightAnchor
@@ -909,7 +915,8 @@ local function cornerLayout()
   if right then
     if not rightAnchor then rightAnchor = CreateFrame("Frame", "DruidKitPhoneCornerRight", UIParent); rightAnchor:SetSize(1, 1) end
     local h = UIParent:GetHeight() or 768
-    rightAnchor:ClearAllPoints(); rightAnchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -12, -math.floor(h * 0.6))
+    rightAnchor:ClearAllPoints(); local d = DruidKitPos and DruidKitPos.DEFAULT and DruidKitPos.DEFAULT.padcorner
+    rightAnchor:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -(d and d[3] or 12), -math.floor(h * 0.6))
     below = rightAnchor
   end
   stack(phoneBar)
@@ -1174,8 +1181,11 @@ local function export()
   if not talents and DruidKitDB.pad then talents = DruidKitDB.pad.talents end
   local hud = {}
   pcall(function() hud = DruidKit_PadHudProbe() end)
+  local rotation   -- DruidPad's Rotation page: steps, keys and tips for your level, spells and talents
+  if DruidKit_Rotation then pcall(function() rotation = DruidKit_Rotation() end) end
   DruidKitDB.pad = {
     talents = talents,
+    rotation = rotation,
     hud = hud,
     v = 1,
     savedAt = time and time() or 0,

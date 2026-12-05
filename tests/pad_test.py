@@ -85,7 +85,11 @@ s = list(L.globals().sync.values())
 print("sync", s)
 check(s[:3] == ["action", "4", "party1"], "proxy copies the card button (spell slot and person)", s)
 check(s[3:5] == ["target", "party1"], "last proxy targets that person", s)
-check(s[5:] == ["Cure Poison", "party1"], "fix proxy copies Cure Poison on that person", s)
+check(
+    s[5:] == ["Abolish Poison", "party1"],
+    "fix proxy copies the poison cure (Forever: Abolish Poison) on that person",
+    s,
+)
 L.execute(r"""
 c2.cureP:EnableMouse(false)   -- the party view hides P (poison gone): a click there targets the person
 hid={fix.attrs.type, tostring(fix.attrs.unit), tostring(fix.attrs.spell)}
@@ -97,7 +101,7 @@ c2.btns[1]:SetAttribute("action", 5)
 moved=tostring(p.attrs.action)
 """)
 check(list(L.globals().hid.values()) == ["target", "party1", "nil"], "hidden fix: a tap there targets, as in game")
-check(list(L.globals().back.values()) == ["spell", "Cure Poison"], "shown again: the proxy casts it again")
+check(list(L.globals().back.values()) == ["spell", "Abolish Poison"], "shown again: the proxy casts it again")
 check(list(L.globals().empty.values()) == ["target", "party1"], "empty spell button: a tap there targets")
 check(L.eval("moved") == "5", "a card button's new spell reaches the proxy at once (no /reload, no wait)")
 L.execute("COMBAT=true; ok=pcall(function() c2.cureP:EnableMouse(false) end); COMBAT=false")
@@ -114,8 +118,8 @@ L.execute("printed={}; SlashCmdList.DRUIDKIT('pad keys')")
 out = " ".join(L.globals().printed.values())
 print(out)
 check(
-    L.eval("#SETS") == 117,
-    "64 of 65 party keys (one taken) + 20 pet + 10 option + 7 step + 12 main bar + 4 chat keys",
+    L.eval("#SETS") == 114,
+    "65 party keys (a spare for the taken one) + 20 pet + 10 option + 7 step + 12 main bar (no chat keys: chat uses Enter)",
     L.eval("#SETS"),
 )
 check(L.eval("BIND['CLICK DruidKitPadStep_done:LeftButton']") == "ALT-CTRL-SHIFT-NUMPAD9", "Steps: Done key")
@@ -125,7 +129,11 @@ check(L.eval("DruidKitPadPet2_1.attrs.type") == "target", "pet proxy 1 targets t
 check(L.eval("BIND['CLICK DruidKitPadOpt_reload:LeftButton']") == "ALT-CTRL-NUMPAD0", "Reload on Ctrl+Opt+Numpad 0")
 check(L.eval("DruidKitPadOpt_heal.attrs.macrotext") == "/dk heal", "Options: Healer mode runs /dk heal")
 check(L.eval("DruidKitPadOpt_reload.attrs.type") == "macro", "Options are macro buttons (they work in combat)")
-check("NUMPAD1 (CAMERAZOOMIN)" in out, "a key used by something else is left alone and named", out)
+check(
+    "NUMPAD1 (CAMERAZOOMIN, used ALT-CTRL-F8)" in out,
+    "a key used by something else is left alone, named, and a spare takes over",
+    out,
+)
 check(L.eval("BIND['CLICK DruidKitPad3_2:LeftButton']") == "CTRL-NUMPAD2", "person 3, button 2 = Ctrl+Numpad 2")
 check(L.eval("SAVED") == 1 and L.eval("RELOADS") == 1, "keys saved once, then the reload popup")
 L.execute("SETS={}; SlashCmdList.DRUIDKIT('pad keys')")
@@ -149,7 +157,7 @@ res={ab.key, ab.label, ab.r[1], ab.r[2], ab.r[3], ab.r[4], st.key, st.label, byi
 """)
 r = list(L.globals().res.values())
 print("map", r)
-check(r[0:2] == ["3", "Moonfire"], "bar button: its key and spell", r)
+check(r[0:2] == ["CTRL-NUMPADMULTIPLY", "Moonfire"], "bar button: its proxy key (main bar slot 3) and spell", r)
 check(r[2:6] == [0.1, 0.96, 0.02, 0.04], "rect as screen fractions from the top-left", r[2:6])
 check(r[6:8] == ["G", "Cat Form"], "form without a bar key uses its spell key", r[6:8])
 check(r[8] == "party1" and r[9] == "SHIFT-NUMPAD1" and r[10] == "Rejuvenation", "card button: person, key, spell", r)
