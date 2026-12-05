@@ -48,6 +48,44 @@
   #talents .tn { flex: 1; font-weight: 700; }
   #talents .tt { opacity: .7; font-size: 14px; }
   #talents .hint, #chat .hint { font-size: 13px; opacity: .75; }
+  /* Rotation: before the pull -> the rotation -> situational, read top to bottom at a glance */
+  #rot { display: flex; flex-direction: column; gap: 6px; padding: 2px; height: 100%; overflow-y: auto; }
+  #rot .seg { display: flex; flex: none; border: 2px solid var(--bark); border-radius: 10px; overflow: hidden; }
+  #rot .seg div { flex: 1; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 16px;
+    font-weight: 700; color: var(--muted); background: var(--panel); }
+  #rot .seg div + div { border-left: 2px solid var(--bark); }
+  #rot .seg div.on { background: #26361f; color: var(--gold); }
+  #rot .sec { flex: none; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--gold); margin-top: 2px; }
+  #rot .sec span { color: var(--muted); letter-spacing: 0; text-transform: none; font-weight: 400; }
+  #rot .pre { display: flex; gap: 6px; flex: none; }
+  #rot .b.pill { flex: 1 1 0; min-width: 0; flex-direction: row; align-items: center; gap: 6px; padding: 5px 8px;
+    border-radius: 8px; text-align: left; font-size: 14px; line-height: 1.25; }
+  #rot .pill .t { min-width: 0; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; }
+  #rot .pill b { color: var(--text); }
+  #rot .steps { display: flex; align-items: stretch; gap: 4px; flex: none; }
+  #rot .arrow { flex: none; align-self: center; color: var(--gold); font-size: 20px; font-weight: 700; }
+  #rot .step { position: relative; flex: 1 1 0; min-width: 0; padding: 7px 8px 8px; gap: 3px; text-align: left; justify-content: flex-start; }
+  #rot .step.fin { border-color: var(--gold); } #rot .step.any { border-style: dashed; }
+  #rot .step.miss { opacity: .45; }
+  #rot .step .tag { position: absolute; top: 0; right: 0; padding: 1px 7px; border-bottom-left-radius: 7px; font-size: 11px;
+    font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: var(--gold); color: #1b1408; }
+  #rot .step.any .tag { background: var(--bark); color: var(--text); }
+  #rot .steps.tagged .step { padding-top: 22px; }   /* room for a FINISHER / ANY TIME tag on any card in the row */
+  #rot .step .sp { display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 700; line-height: 1.1; }
+  #rot .step .tp { font-size: 14px; color: var(--muted); line-height: 1.25; }
+  #rot .step .or { margin-top: auto; border-top: 1px solid var(--bark); padding-top: 5px; font-size: 14px; line-height: 1.3;
+    color: var(--muted); }
+  #rot .step .or .kc { margin: 0 4px; height: 20px; } #rot .step .or b { color: var(--text); font-size: 15px; }
+  #rot .kc { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px;
+    padding: 0 5px; border-radius: 6px; border: 2px solid var(--gold); color: var(--gold); font-size: 13px; font-weight: 700; }
+  #rot .kc.none { border-color: var(--alert); color: var(--alert); }
+  #rot .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; flex: none; padding-bottom: 4px; }
+  #rot .tip { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: 1.3; color: var(--muted); }
+  #rot .tip b { color: var(--text); }
+  #rot .tip .dot { flex: none; width: 24px; text-align: center; color: var(--gold); }
+  #rot .hint { font-size: 14px; color: var(--muted); }
   #chat { display: flex; flex-direction: column; gap: 10px; padding: 10px 4px; height: 100%; box-sizing: border-box; }
   #chat input { font-size: 20px; padding: 12px; border-radius: 10px; border: 2px solid var(--bark);
     background: #0d0d0d; color: #f2e6c9; width: 100%; box-sizing: border-box; -webkit-user-select: text; user-select: text; }
@@ -103,7 +141,8 @@ const token = new URLSearchParams(location.search).get("t") || "";
 const q = (extra) => "?t=" + encodeURIComponent(token) + (extra || "");
 const $ = (s, el) => (el || document).querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-let page = "fight", view = null, live = false, sayUntil = 0, loopId = 0, picWhy = "";
+const ROT_BY_FORM = { "72": "cat", "84": "cat", "96": "bear" };   // Rotation page follows your form
+let rotPick = null, page = "fight", view = null, live = false, sayUntil = 0, loopId = 0, picWhy = "";
 try { page = localStorage.getItem("druidpad.page") || "fight"; } catch (_) {}
 
 function setStatus(kind, text) {
@@ -210,6 +249,77 @@ function render() {
       if (!t.rows.length) box.appendChild(el("div", "hint", "Plan complete."));
       if (t.done.length) box.appendChild(el("div", "hint", "Done: " + t.done.join(", ")));
       box.appendChild(el("div", "hint", "Press N in WoW, click the talent, then Accept. Updates at each /reload."));
+    }
+    body.appendChild(box);
+  } else if (view.kind === "rotation") {   // before the pull, then the rotation in order, then situational tips
+    const r = view.rotation, box = el("div"); box.id = "rot";
+    if (!r || !r.forms.length) {
+      box.appendChild(el("div", "hint", r ? "No rotation yet: Cat Form comes at level 20."
+        : "No rotation yet: /reload in WoW (Druid Kit reads your spells, talents and bars then)."));
+    } else {
+      if (!rotPick) rotPick = ROT_BY_FORM[formNow] || (r.mode === "heal" ? "heal" : "cat");   // healing mode (Alt+H) shows the healer
+      const f = r.forms.find(x => x.id === rotPick) || r.forms[0];
+      const seg = el("div", "seg");
+      for (const x of r.forms) {
+        const b = el("div", x === f ? "on" : "", x.title);
+        b.addEventListener("pointerdown", e => { e.preventDefault(); rotPick = x.id; render(); });
+        seg.appendChild(b);
+      }
+      box.appendChild(seg);
+      const kc = (s) => el("span", "kc" + (s.key ? "" : " none"), s.key || "–");
+      const tap = (b, s) => { if (s.id) b.addEventListener("pointerdown", e => { e.preventDefault(); press(b, { id: s.id }); }); };
+      const spell = (s) => { const d = el("div", "sp"); d.appendChild(kc(s)); d.appendChild(document.createTextNode(s.spell)); return d; };
+
+      if (f.pre.length) {   // before the pull: one line each
+        box.appendChild(el("div", "sec", "Before the pull"));
+        const row = el("div", "pre");
+        for (const s of f.pre) {
+          const p = el("div", "b pill"); p.appendChild(kc(s));
+          const t = el("div", "t"); t.appendChild(el("b", null, s.spell)); t.appendChild(document.createTextNode(" · " + s.tip));
+          p.appendChild(t); tap(p, s); row.appendChild(p);
+        }
+        box.appendChild(row);
+      }
+
+      const sec = el("div", "sec", "Rotation "); sec.appendChild(el("span", null, "· tap a step to press its key"));
+      box.appendChild(sec);
+      const main = [], any = [];
+      for (const s of f.steps) {   // an "alt" step is the other choice for the step just before it (Claw or Shred)
+        if (s.anytime) any.push(s);
+        else if (s.alt && main.length) main[main.length - 1].alt = s;
+        else main.push(Object.assign({}, s, { alt: null }));
+      }
+      const row = el("div", "steps");
+      const card = (s, tag, cls) => {
+        const b = el("div", "b step" + cls + (s.have ? "" : " miss"));
+        if (tag) b.appendChild(el("div", "tag", tag));
+        b.appendChild(spell(s)); b.appendChild(el("div", "tp", s.tip));
+        if (s.alt) {   // the other choice, one line: "or [6] Shred · from behind: hits harder"
+          const o = el("div", "or"); o.appendChild(document.createTextNode("or ")); o.appendChild(kc(s.alt));
+          o.appendChild(el("b", null, s.alt.spell)); o.appendChild(document.createTextNode(" · " + s.alt.tip)); b.appendChild(o);
+          if (s.alt.id) o.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); press(o, { id: s.alt.id }); });
+        }
+        tap(b, s); return b;
+      };
+      main.forEach((s, i) => {   // left to right with arrows: the order is the reading order
+        if (i) row.appendChild(el("div", "arrow", "\u203a"));
+        row.appendChild(card(s, s.finisher ? (f.id === "heal" ? "big heal" : "finisher") : "", s.finisher ? " fin" : ""));
+      });
+      for (const s of any) { row.appendChild(el("div", "arrow", "+")); row.appendChild(card(s, "any time", " any")); }
+      if (any.length || main.some(s => s.finisher)) row.classList.add("tagged");
+      box.appendChild(row);
+
+      if (f.tips.length) {
+        box.appendChild(el("div", "sec", "Situational"));
+        const tips = el("div", "tips");
+        for (const s of f.tips) {
+          const d = el("div", "tip");
+          if (s.spell) d.appendChild(kc(s)); else d.appendChild(el("span", "dot", "•"));
+          const t = el("div"); if (s.spell) t.appendChild(el("b", null, s.spell));
+          t.appendChild(document.createTextNode((s.spell ? " · " : "") + s.tip)); d.appendChild(t); tips.appendChild(d);
+        }
+        box.appendChild(tips);
+      }
     }
     body.appendChild(box);
   } else if (view.kind === "chat") {   // say something in game: type or dictate (the keyboard's mic), then Send
@@ -351,7 +461,7 @@ function readForm(bmp, d) {
     // after two pictures agree, so one bad frame never renames everything
     if (bestD > 3 * 90 * 90) best = "0";
     formVotes.push(best); if (formVotes.length > 2) formVotes.shift();
-    if (formVotes.length === 2 && formVotes[0] === formVotes[1] && best !== formNow) { formNow = best; nameByForm(); }
+    if (formVotes.length === 2 && formVotes[0] === formVotes[1] && best !== formNow) { formNow = best; nameByForm(); if (ROT_BY_FORM[best]) rotPick = ROT_BY_FORM[best]; if (view && view.kind === "rotation") render(); }
   } catch (_) {}
 }
 function nameByForm() {

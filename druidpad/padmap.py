@@ -105,6 +105,7 @@ class PadMap:
     aspect: float | None = None
     saved_at: int = 0
     talents: dict = field(default_factory=dict)
+    rotation: dict = field(default_factory=dict)
 
     @classmethod
     def from_db(cls, db: dict) -> PadMap:
@@ -130,6 +131,8 @@ class PadMap:
                 pm.labels[k] = v
         if isinstance(pad.get("talents"), dict):
             pm.talents = pad["talents"]
+        if isinstance(pad.get("rotation"), dict):
+            pm.rotation = pad["rotation"]
         return pm
 
     @classmethod
@@ -264,6 +267,46 @@ def talent_timeline(t: dict, limit: int = 40) -> dict | None:
     return {"level": lvl, "unspent": unspent, "spent": int(t.get("spent") or 0), "done": done, "rows": rows}
 
 
+def rotation_view(pm: PadMap) -> dict | None:
+    """The Rotation page: per form, before the pull, then the steps in order (spell, key, a short tip), then situational
+    tips.
+    From the save's pad.rotation (DruidKit_Rotation.lua reads your level, spells, talents and bars at /reload). A step
+    on a main bar key is tappable: it presses that key, which casts the step's spell in that form."""
+    r = pm.rotation
+    if not r:
+        return None
+
+    def step(s: dict) -> dict:
+        n = s.get("button")
+        tid = f"bar:ACTIONBUTTON{int(n)}" if isinstance(n, (int, float)) and s.get("form") != "caster" else None
+        it = pm.items.get(tid) if tid else None
+        return {
+            "spell": s.get("spell") or "",
+            "tip": s.get("tip") or s.get("text") or "",
+            "key": s.get("key") or "",
+            "id": tid if it and parse_key(it.key) else None,
+            "have": s.get("have") is not False,
+            "finisher": s.get("finisher") is True,
+            "alt": s.get("alt") is True,
+            "anytime": s.get("anytime") is True,
+        }
+
+    forms = []
+    for f in as_list(r.get("forms")):
+        if not isinstance(f, dict):
+            continue
+        forms.append(
+            {
+                "id": f.get("id") or "",
+                "title": f.get("title") or "",
+                "pre": [step(s) for s in as_list(f.get("pre")) if isinstance(s, dict)],
+                "steps": [step(s) for s in as_list(f.get("steps")) if isinstance(s, dict) and s.get("spell")],
+                "tips": [step(s) for s in as_list(f.get("tips")) if isinstance(s, dict)],
+            }
+        )
+    return {"level": int(r.get("level") or 0), "forms": forms, "mode": r.get("mode") or "cat"}
+
+
 def tile(pm: PadMap, tid: str, main: bool = False) -> dict:
     if tid.startswith("cmd:") and tid[4:] in COMMANDS:
         label, _, confirm = COMMANDS[tid[4:]]
@@ -319,6 +362,8 @@ def page_view(pm: PadMap, layout: dict, page: str) -> dict:
         out["zones"][zone] = [[tile(pm, t, t == main) for t in row] for row in rows]
     if out["kind"] == "talents":
         out["talents"] = talent_timeline(pm.talents)
+    if out["kind"] == "rotation":
+        out["rotation"] = rotation_view(pm)
     if out["kind"] == "party":
         out["cards"] = [party_row(pm, c) for c in pm.cards() if c.r[2] > 0 and c.r[3] > 0]
     pid = spec.get("panel")  # a Druid Kit panel shown live on this page (Options: the status line)

@@ -52,6 +52,10 @@
         ]
       }
     },
+    "rotation": {
+      "title": "Rotation",
+      "kind": "rotation"
+    },
     "party": {
       "title": "Party",
       "kind": "party",

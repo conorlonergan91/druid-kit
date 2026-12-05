@@ -177,7 +177,8 @@ r = post("/press?t=tok", {"id": "bar:MULTIACTIONBAR1BUTTON2"})
 check(not r.get("ok") and "no key" in r.get("why", ""), "a button without a key isn't pressed", r)
 v = json.loads(urllib.request.urlopen(base + "/view?t=tok&page=fight").read())
 check(
-    [p["id"] for p in v["pages"]] == ["fight", "party", "steps", "talents", "utility", "kit", "chat", "options"],
+    [p["id"] for p in v["pages"]]
+    == ["fight", "rotation", "party", "steps", "talents", "utility", "kit", "chat", "options"],
     "pages for the tabs",
     v["pages"],
 )
@@ -320,6 +321,42 @@ check(
     "commands are slash commands",
 )
 from pathlib import Path  # noqa: E402
+
+# rotation page: steps with keys, a tap presses the step's main bar key; caster-bar spells (Roots) only show their key
+rot = PadMap.from_db(
+    {
+        "pad": {
+            "items": [{"id": "bar:ACTIONBUTTON2", "kind": "bar", "key": "2"}],
+            "rotation": {
+                "level": 31,
+                "forms": [
+                    {
+                        "id": "cat",
+                        "title": "Cat",
+                        "steps": [
+                            {"spell": "Rake", "key": "2", "button": 2, "form": "cat", "tip": "Bleed first"},
+                            {"spell": "Rip", "key": "4", "button": 4, "form": "cat", "finisher": True},
+                        ],
+                        "pre": [{"spell": "Prowl", "key": "7", "tip": "Sneak in"}],
+                        "tips": [{"spell": "Entangling Roots", "key": "6", "text": "Shifts you out"}],
+                    }
+                ],
+            },
+        }
+    }
+)
+rv = page_view(rot, load_layout(), "rotation")["rotation"]
+check(
+    [(s["spell"], s["key"], s["id"]) for s in rv["forms"][0]["steps"]]
+    == [("Rake", "2", "bar:ACTIONBUTTON2"), ("Rip", "4", None)]
+    and rv["forms"][0]["steps"][1]["finisher"]
+    and rv["forms"][0]["tips"][0]["tip"] == "Shifts you out"
+    and rv["forms"][0]["pre"][0]["spell"] == "Prowl"
+    and "next" not in rv,
+    "rotation page: before the pull, steps with keys, taps only where a key is saved, tips",
+    rv,
+)
+check(page_view(PadMap(), load_layout(), "rotation")["rotation"] is None, "no rotation saved yet: none")
 
 import druidpad as _dp  # noqa: E402
 

@@ -51,6 +51,8 @@ All of them can be changed in Options > Keybindings > AddOns > Druid Kit.
 | `/dk mount` (`/dk gold`) | Mount money line. |
 | `/dk pack [off]` | Dungeon packing in Bank check on or off. |
 | `/dk go` (`/dk goto`) | Open or close Go to. |
+| `/dk rotation [cat\|bear]` (`/dk rot`) | Your rotation for your level, spells and talents, with the key of each step (DruidPad shows it on its Rotation page). |
+| `/dk refill [on\|off]` | A potion or food button that runs out gets the best one of the same kind from your bags (out of combat; on by default). |
 | `/dk trainers [on\|off]` | Trainer and town pins on the maps (blank = toggle). |
 | `/dk party test\|on\|off\|size compact\|small\|normal\|big\|reset` | Party view controls (refused in combat; `reset` waits for the end of combat). |
 | `/dk pad keys` / `/dk pad save` / `/dk pad` / `/dk pad status on\|off\|reset` | DruidPad (iPhone pad): bind the party and Options keys (refused in combat, free keys only), note where every button is, pad status, the status line (mode, gear set worn, party view, auto-Greed). See DruidPad. |
