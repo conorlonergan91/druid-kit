@@ -884,6 +884,15 @@ local rightAnchor
 local function cornerLayout()
   if not corner then return end
   local steps = _G.DruidKitSteps
+  -- The steps window joins the corner (small, buttons on the phone) only while the Gamepad UI is on. With mouse and
+  -- keyboard it keeps its own place, full size and its buttons (player, 6 Dec).
+  local stepsInCorner = cornerOn() and blizzardBarsHidden()
+  if not stepsInCorner and stepsTaken and steps then
+    stepsTaken = false
+    steps:SetScale(1)
+    if DruidKit_StepsCompact then pcall(DruidKit_StepsCompact, false) end
+    if DruidKitPos and DruidKitPos.place then pcall(DruidKitPos.place, steps, "steps") end
+  end
   if not cornerOn() then
     if stepsTaken and steps then   -- give the steps window its own place and size back
       stepsTaken = false
@@ -921,7 +930,7 @@ local function cornerLayout()
   end
   stack(phoneBar)
   stack(statusFrame)
-  if steps then
+  if steps and stepsInCorner then
     stepsTaken = true
     if DruidKit_StepsCompact then pcall(DruidKit_StepsCompact, true) end   -- the phone has its buttons
     stack(steps)
