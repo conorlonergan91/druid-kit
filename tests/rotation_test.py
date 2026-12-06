@@ -62,7 +62,11 @@ check(
     (g.heal, g.healTips),
 )
 check(g.roots == "=", "Nature's Grasp tip carries its cat key (usable in forms)", g.roots)
-check(g.pre == "Prowl=,Faerie Fire=9,", "cat before the pull: Prowl, Faerie Fire (no Feral Charge yet)", g.pre)
+check(
+    g.pre == "Prowl=,Faerie Fire=9,Feral Charge=,",
+    "cat before the pull: Prowl, Faerie Fire, Feral Charge (one spell in Forever)",
+    g.pre,
+)
 check(g.cat2.endswith("Shifting Power=1"), "level 40: Shifting Power joins on key 1", g.cat2)
 check("Rend and Tear" in g.rakeTip, "talented Rend and Tear shows in the Rake tip", g.rakeTip)
 check(

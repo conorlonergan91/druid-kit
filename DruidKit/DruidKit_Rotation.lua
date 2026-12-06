@@ -122,7 +122,7 @@ local function build()
         or (has("Pounce") and "Sneak in: Pounce to stun") or "Sneak up for the first hit")
     end
     c.add("pre", "Faerie Fire", "Free: less armour on the target")
-    c.add("pre", "Feral Charge (Cat)", "Leap in")
+    c.add("pre", "Feral Charge", "Leap in behind the target")
     c.add("steps", "Rake", (tal["Rend and Tear"] or 0) > 0 and "Bleed first: Rend and Tear adds damage"
       or "Bleed first: ticks while you build")
     c.add("steps", "Claw", "Build combo points")
@@ -136,6 +136,7 @@ local function build()
     c.add("tips", "Nature's Grasp", "The next mob that hits you is rooted: for adds")
     c.add("tips", "Dash", "Escape or catch a runner")
     c.add("tips", "Cower", "Groups: the mob turns on you")
+    c.add("tips", "Track Humanoids", "Cat only: humanoids on the minimap")
     if not has("Shifting Power") then c.add("tips", nil, "Out of Energy: wait a tick (2 s) or finish now") end
   end
 
@@ -151,6 +152,7 @@ local function build()
     if has("Swipe") then c.add("steps", "Swipe", "2+ mobs: hits all", { alt = true }) end
     c.add("tips", "Bash", "Stun a healer or a caster")
     c.add("tips", "Growl", "A mob left you: taunt it back")
+    c.add("tips", "Challenging Roar", "Several mobs on a friend: taunt them all")
     c.add("tips", "Frenzied Regeneration", "Low health: rage into health")
     c.add("tips", "Nature's Grasp", "Root the next mob that hits you")
   end

@@ -106,7 +106,7 @@ local LAYOUT = {
   { slot = 6,   spell = "Entangling Roots" },
   { slot = 7,   spell = "Faerie Fire" },
   { slot = 8,   spell = "Hibernate" },
-  { slot = 9,   spell = "Omen of Clarity" },     -- self buff (level 20): refresh now and then
+  { slot = 9,   spell = "Soothe Animal" },       -- caster only; Omen of Clarity is passive in Forever (6 Dec)
   { slot = 11,  spell = "Starfire" },            -- level 20, key -
   { slot = 12,  spell = "Rebirth" },             -- level 20, key =
   -- Bear Form bar, keys 1-8
@@ -118,11 +118,12 @@ local LAYOUT = {
   { slot = 102, spell = "Bash", melee = true },
   { slot = 103, spell = "Growl" },
   { slot = 104, spell = "Faerie Fire" },          -- Forever: baseline, free in Bear and Cat Form (no "(Feral)" version)
-  { slot = 82,  spell = "Feral Charge (Cat)" },  -- talent (11 Feral points); Forever name: cat key 10
+  { slot = 82,  spell = "Feral Charge" },        -- talent: one spell, Bear and Cat (Cat leaps behind): cat key 0
   { slot = 83,  spell = "Cower" },               -- level 28: drop threat in Cat Form: cat key 11
   { slot = 105, spell = "Feral Charge" },        -- the Bear Form version: bear key 9
   { slot = 106, spell = "Nature's Grasp" },      -- bear key 0: usable in forms (player, 5 Dec; was Entangling Roots)
   { slot = 107, spell = "Frenzied Regeneration" }, -- bear key -
+  { slot = 108, spell = "Challenging Roar" },    -- bear key =: taunts everything near you (long cooldown)
   -- Cat Form bar (from level 20), keys 1-9
   { slot = 75,  spell = "Claw", melee = true },  -- key 3
   { slot = 74,  spell = "Rake", melee = true },
@@ -139,6 +140,10 @@ local LAYOUT = {
   { slot = 86,  spell = "Pounce" },
   { slot = 88,  spell = "Shred" },
   { slot = 85,  spell = "Shifting Power" },
+  { slot = 91,  spell = "Prowl" },               -- same keys as the cat bar: 7 leaves stealth, 8 Dash, 0 Feral Charge, = Nature's Grasp
+  { slot = 92,  spell = "Dash" },
+  { slot = 94,  spell = "Feral Charge" },
+  { slot = 96,  spell = "Nature's Grasp" },
   -- bottom-left bar: R, then Shift+1..8
   { slot = 61,  spell = "Attack" },
   { slot = 62,  spell = "Abolish Poison" },      -- Forever has no Cure Poison; bottom-left, no key: click it
@@ -256,12 +261,47 @@ local function isKnown(name, book)
   return true
 end
 
+-- Pick a spell up from the spellbook itself (its highest rank there). By name or ID WoW Forever sometimes hands
+-- back an ID you don't have (its own new spells, talent versions such as Feral Charge), and nothing gets placed
+-- (player, 6 Dec: Feral Charge and Ravage never reached the bars).
+local function pickupFromBook(name)
+  local last
+  if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetSpellBookSkillLineInfo
+    and C_SpellBook.GetSpellBookItemName and C_SpellBook.PickupSpellBookItem then
+    local bank = (Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player) or 0
+    for t = 1, (safe(C_SpellBook.GetNumSpellBookSkillLines) or 0) do
+      local info = safe(C_SpellBook.GetSpellBookSkillLineInfo, t)
+      if type(info) == "table" and not info.offSpecID then
+        for i = (info.itemIndexOffset or 0) + 1, (info.itemIndexOffset or 0) + (info.numSpellBookItems or 0) do
+          if safe(C_SpellBook.GetSpellBookItemName, i, bank) == name then last = i end
+        end
+      end
+    end
+    if last then safe(C_SpellBook.PickupSpellBookItem, last, bank) end
+  elseif GetNumSpellTabs and GetSpellTabInfo and (PickupSpellBookItem or PickupSpell) then
+    for t = 1, (safe(GetNumSpellTabs) or 0) do
+      local _, _, offset, num = safe(GetSpellTabInfo, t)
+      for i = (offset or 0) + 1, (offset or 0) + (num or 0) do
+        local n = (GetSpellBookItemName and safe(GetSpellBookItemName, i, "spell")) or (GetSpellName and safe(GetSpellName, i, "spell"))
+        if n == name then last = i end
+      end
+    end
+    if last then
+      if PickupSpellBookItem then safe(PickupSpellBookItem, last, "spell") else safe(PickupSpell, last, "spell") end
+    end
+  end
+  return (GetCursorInfo and GetCursorInfo()) ~= nil
+end
+
 local function pickupSpell(name)
   local id = (name == "Attack") and 6603 or spellIDByName(name)
-  if not id then return false end
-  if C_Spell and C_Spell.PickupSpell then safe(C_Spell.PickupSpell, id)
-  elseif PickupSpell then safe(PickupSpell, id) end
-  return (GetCursorInfo and GetCursorInfo()) ~= nil
+  if id then
+    if C_Spell and C_Spell.PickupSpell then safe(C_Spell.PickupSpell, id)
+    elseif PickupSpell then safe(PickupSpell, id) end
+    if (GetCursorInfo and GetCursorInfo()) ~= nil then return true end
+  end
+  if name == "Attack" then return false end
+  return pickupFromBook(name)
 end
 
 -- A tiny per-character macro: "/startattack" then the spell, so auto attack always stays on.
@@ -581,14 +621,16 @@ end
 
 -- 5 Dec: cat = and bear 0 held Entangling Roots (4 Dec layout); Nature's Grasp is usable in forms, so it goes there.
 -- Once: take the Roots off those two keys (only if Roots is still what's there), the fill below puts Nature's Grasp.
+-- 6 Dec: Omen of Clarity is passive in Forever (key 9 gets Soothe Animal).
+local STALE = { [84] = "Entangling Roots", [106] = "Entangling Roots", [9] = "Omen of Clarity" }
 local function swapFormRoots()
-  if DruidKitDB.formRootsSwap then return end
-  DruidKitDB.formRootsSwap = 1
-  for _, slot in ipairs({ 84, 106 }) do
+  if (DruidKitDB.formRootsSwap or 0) >= 2 then return end
+  DruidKitDB.formRootsSwap = 2
+  for slot, stale in pairs(STALE) do
     local kind, id = getActionInfo(slot)
     local name = kind == "spell" and id and ((C_Spell and C_Spell.GetSpellName and safe(C_Spell.GetSpellName, id))
       or (GetSpellInfo and safe(GetSpellInfo, id)))
-    if name == "Entangling Roots" then clearSlot(slot) end
+    if name == stale then clearSlot(slot) end
   end
 end
 
