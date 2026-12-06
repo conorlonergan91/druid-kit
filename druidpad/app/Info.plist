@@ -8,6 +8,8 @@
   <string>DruidPad</string>
   <key>CFBundleExecutable</key>
   <string>DruidPad</string>
+  <key>CFBundleIconFile</key>
+  <string>DruidPad</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.druidkit.druidpad</string>
   <key>CFBundleInfoDictionaryVersion</key>

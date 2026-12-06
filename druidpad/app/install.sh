@@ -1,14 +1,15 @@
 #!/bin/bash
-# Makes ~/Applications/DruidPad.app, so macOS gives Accessibility (keys) and Screen Recording (pictures) to
+# Makes /Applications/DruidPad.app, so macOS gives Accessibility (keys) and Screen Recording (pictures) to
 # DruidPad only, never to Terminal. Run it once in Terminal (it needs neither permission itself):
 #
 #   sh druidpad/app/install.sh
 #
 # Run it again after moving the druid-kit folder or updating DruidPad. Uninstall: drag DruidPad from
-# ~/Applications to the Bin, remove it from both Privacy lists, and delete ~/Library/Application Support/DruidPad.
+# Applications to the Bin, remove it from both Privacy lists, and delete ~/Library/Application Support/DruidPad.
 set -e
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-APP="${DRUIDPAD_APP:-$HOME/Applications/DruidPad.app}"
+APP="${DRUIDPAD_APP:-/Applications/DruidPad.app}"   # the Mac's Applications folder (player, 6 Dec)
+OLD="$HOME/Applications/DruidPad.app"               # where earlier versions put it
 SUPPORT="$HOME/Library/Application Support/DruidPad"
 VENV="$SUPPORT/venv"
 PY_BASE="${PYTHON:-$(command -v python3 || true)}"
@@ -36,6 +37,7 @@ mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
 cp "$REPO/druidpad/app/Info.plist" "$NEW/Contents/Info.plist"
 xcrun clang -O2 -Wall -Wextra -o "$NEW/Contents/MacOS/DruidPad" "$REPO/druidpad/app/launcher.c"
 cp "$REPO/druidpad/app/run.sh" "$NEW/Contents/Resources/run.sh"
+cp "$REPO/druidpad/app/DruidPad.icns" "$NEW/Contents/Resources/DruidPad.icns"   # icon: druidpad/app/icon.svg
 chmod 755 "$NEW/Contents/MacOS/DruidPad" "$NEW/Contents/Resources/run.sh"
 printf '%s\n' "$REPO" >"$NEW/Contents/Resources/repo"
 printf '%s\n' "$VENV/bin/python3" >"$NEW/Contents/Resources/python"
@@ -49,11 +51,13 @@ pkill -f "$REPO/druidpad/app/menubar.py" 2>/dev/null || true   # stop a running 
 mkdir -p "$(dirname "$APP")"
 rm -rf "$APP"
 mv "$NEW" "$APP"
+if [ "$APP" != "$OLD" ] && [ -d "$OLD" ]; then rm -rf "$OLD"; echo "   (removed the old copy in ~/Applications)"; fi
+touch "$APP"   # Finder and the Dock pick up the new icon
 
 cat <<EOF
 
 Done. Next:
-  1. Open DruidPad: Finder > Go > Home > Applications > DruidPad (or Spotlight: DruidPad).
+  1. Open DruidPad: Applications > DruidPad, Launchpad, or Spotlight (Cmd+Space, DruidPad).
      "DruidPad" appears in the menu bar at the top right, and the phone link page opens.
   2. macOS asks to let DruidPad control the computer: choose Open System Settings and turn DruidPad on
      under Accessibility. Then use DruidPad's menu > Allow pictures and turn it on under

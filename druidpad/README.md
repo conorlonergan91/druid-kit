@@ -76,7 +76,7 @@ Terminal (anything you run in Terminal would get them too).
    ```
 
    It puts DruidPad's Python packages in a folder of its own (`~/Library/Application Support/DruidPad`), builds
-   `~/Applications/DruidPad.app` with Apple's compiler (`xcode-select --install` if it asks) and signs it for this
+   `/Applications/DruidPad.app` (with the leaf-paw icon from `app/icon.svg`) with Apple's compiler (`xcode-select --install` if it asks) and signs it for this
    Mac only.
 2. Open **DruidPad** (Spotlight: DruidPad). "DruidPad" appears in the menu bar at the top right and the phone link
    page opens, with a QR code.
@@ -104,7 +104,7 @@ link** (or opening DruidPad again) shows the link page.
   menu, or Options > **Restart DruidPad on the Mac** on the phone (asks for a second tap). A restart keeps the
   same program, so the permissions stay.
 - Running `install.sh` again (after moving the folder or updating DruidPad) may mean allowing DruidPad again.
-- Uninstall: drag DruidPad from `~/Applications` to the Bin, remove it from both Privacy lists, and delete
+- Uninstall: drag DruidPad from Applications to the Bin, remove it from both Privacy lists, and delete
   `~/Library/Application Support/DruidPad`.
 - Terminal instead (for changes and Joy-Cons): `python3 druidpad/druidpad.py` works too, but then Terminal needs
   both permissions. Turn them off again when you're done.
