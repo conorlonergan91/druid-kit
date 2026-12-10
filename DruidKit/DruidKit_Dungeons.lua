@@ -256,14 +256,28 @@ end
 local lastAuto, groupSize, drawPending = 0, 0, false
 ev:SetScript("OnEvent", function(_, e)
   if e == "GROUP_ROSTER_UPDATE" then
-    -- someone joined: offer to share (once a minute at most), only when there is something to share
-    local n = #partyUnits()
+    -- Someone new joined: offer to share, only when there is something to share. Only for a person not seen in
+    -- this group before (by name, kept over /reload for 3 hours): the roster event fires on every loading screen,
+    -- range change and reconnect, and the count going down and up again popped the window "randomly" (1 Dec).
+    local units = partyUnits()
     local now = GetTime and GetTime() or 0
-    if n > groupSize and now - lastAuto > 60 and not (DruidKitDB and DruidKitDB.shareAuto == false) then
+    local db = DruidKitDB or {}
+    local stamp = time and time() or 0
+    if not db.shareSeen or #units == 0 or stamp - (db.shareSeenAt or 0) > 3 * 3600 then db.shareSeen = {} end  -- a new group
+    local newcomer = false
+    for _, u in ipairs(units) do
+      local name = UnitName and UnitName(u)
+      if plain(name) and name ~= UNKNOWNOBJECT and name ~= "Unknown" and not db.shareSeen[name] then
+        db.shareSeen[name] = true
+        newcomer = true
+      end
+    end
+    db.shareSeenAt = stamp
+    if newcomer and now - lastAuto > 60 and db.shareAuto ~= false then
       lastAuto = now
       C_Timer.After(3, function() pcall(drawShare, true) end)   -- party data needs a moment
     end
-    groupSize = n
+    groupSize = #units
     return
   end
   if drawPending then return end

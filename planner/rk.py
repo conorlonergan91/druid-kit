@@ -309,7 +309,10 @@ def _objectives(q):
         return res
     parts = {int(k): v for k, v in obj.items()} if isinstance(obj, dict) else dict(enumerate(obj, 1))
     for idx, key in ((1, "creatures"), (2, "objects"), (3, "items")):
-        for e in parts.get(idx) or []:
+        group = parts.get(idx) or []
+        for e in group.values() if isinstance(group, dict) else group:
+            if isinstance(e, dict):
+                e = [e[k] for k in sorted(e, key=lambda k: int(k))]
             if e and e[0]:
                 res[key].append(e[0])
     return res

@@ -424,6 +424,7 @@ DruidKitGuide = {
             "- Card click: target · Right-click Rejuvenation · Shift Regrowth · Ctrl Healing Touch · Alt Cure Poison.",
             "- Health text: LOW 42%, !! 25% (whole card pulses white). AGGRO on the health bar. Your HoT timers on the right of the bar. TARGET = who you've targeted.",
             "- |cff7fd35b/dk party test|r preview solo · |cff7fd35b/dk party size small|normal|big|r · |cff7fd35b/dk unlock|r drag · |cff7fd35b/dk party reset|r · |cff7fd35b/dk party off|r.",
+            "- Phone (DruidPad): |cff7fd35b/dk pad keys|r gives every card button a numpad key so your iPhone can cast it on that person; then /reload. |cff7fd35b/dk pad|r shows what's set.",
           },
         },
         {

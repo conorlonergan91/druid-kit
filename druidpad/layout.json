@@ -1,0 +1,224 @@
+{
+  "about": "Phone pages. Each tile is one of your in-game buttons (bar:<BINDING>), shown live from the screen. Zones: left and right sit under your thumbs; rows go top to bottom; in 'left' the first tile of a row is at the very edge, in 'right' the last one is. 'main' gets the gold MAIN border. Key ease (docs/UI_STYLE.md): 3, then 2/4, then 1/5.",
+  "pages": {
+    "fight": {
+      "title": "Fight",
+      "main": "bar:ACTIONBUTTON3",
+      "zones": {
+        "left": [
+          [
+            "bar:ACTIONBUTTON2",
+            "bar:ACTIONBUTTON6"
+          ],
+          [
+            "bar:ACTIONBUTTON3",
+            "bar:ACTIONBUTTON7"
+          ],
+          [
+            "bar:ACTIONBUTTON1",
+            "bar:ACTIONBUTTON8"
+          ]
+        ],
+        "center": [
+          [
+            "bar:SHAPESHIFTBUTTON1",
+            "bar:SHAPESHIFTBUTTON2",
+            "bar:SHAPESHIFTBUTTON3"
+          ],
+          [
+            "bar:MULTIACTIONBAR2BUTTON1",
+            "bar:MULTIACTIONBAR1BUTTON8",
+            "bar:MULTIACTIONBAR1BUTTON5"
+          ],
+          [
+            "bar:ACTIONBUTTON10",
+            "bar:SHAPESHIFTBUTTON4",
+            "bar:MULTIACTIONBAR1BUTTON3"
+          ]
+        ],
+        "right": [
+          [
+            "bar:ACTIONBUTTON9",
+            "bar:ACTIONBUTTON4"
+          ],
+          [
+            "bar:ACTIONBUTTON11",
+            "bar:ACTIONBUTTON5"
+          ],
+          [
+            "bar:ACTIONBUTTON12",
+            "bar:MULTIACTIONBAR1BUTTON1"
+          ]
+        ]
+      }
+    },
+    "rotation": {
+      "title": "Rotation",
+      "kind": "rotation"
+    },
+    "party": {
+      "title": "Party",
+      "kind": "party",
+      "zones": {}
+    },
+    "steps": {
+      "title": "Steps",
+      "kind": "options",
+      "panel": "panel:steps",
+      "panelHeight": 0.66,
+      "zones": {
+        "center": [
+          [
+            "opt:step_back",
+            "opt:step_done",
+            "opt:step_skip"
+          ],
+          [
+            "opt:step_prev",
+            "opt:step_now",
+            "opt:step_next",
+            "opt:step_go"
+          ]
+        ]
+      }
+    },
+    "talents": {
+      "title": "Talents",
+      "kind": "talents"
+    },
+    "utility": {
+      "title": "Utility",
+      "zones": {
+        "left": [
+          [
+            "bar:MULTIACTIONBAR1BUTTON3",
+            "bar:MULTIACTIONBAR1BUTTON4"
+          ],
+          [
+            "bar:MULTIACTIONBAR1BUTTON5",
+            "bar:MULTIACTIONBAR1BUTTON8"
+          ]
+        ],
+        "center": [
+          [
+            "bar:MULTIACTIONBAR1BUTTON6",
+            "bar:MULTIACTIONBAR1BUTTON7",
+            "bar:MULTIACTIONBAR1BUTTON9"
+          ],
+          [
+            "bar:MULTIACTIONBAR1BUTTON10",
+            "bar:MULTIACTIONBAR1BUTTON2",
+            "bar:SHAPESHIFTBUTTON4"
+          ]
+        ],
+        "right": [
+          [
+            "bar:SHAPESHIFTBUTTON1",
+            "bar:MULTIACTIONBAR1BUTTON1"
+          ],
+          [
+            "bar:SHAPESHIFTBUTTON3",
+            "bar:SHAPESHIFTBUTTON2"
+          ]
+        ]
+      }
+    },
+    "kit": {
+      "title": "Kit",
+      "kind": "kit",
+      "zones": {}
+    },
+    "chat": {
+      "title": "Chat",
+      "kind": "chat"
+    },
+    "options": {
+      "title": "Options",
+      "kind": "options",
+      "panel": "panel:status",
+      "zones": {
+        "center": [
+          [
+            "opt:heal",
+            "opt:bear",
+            "opt:healset",
+            "opt:bearset"
+          ],
+          [
+            "opt:partyon",
+            "opt:partyoff",
+            "opt:partytest"
+          ],
+          [
+            "opt:rollon",
+            "opt:rolloff",
+            "opt:reload",
+            "mac:restart"
+          ],
+          [
+            "cmd:talent",
+            "cmd:newspells",
+            "cmd:dpad",
+            "cmd:keys"
+          ],
+          [
+            "cmd:bags",
+            "cmd:mats",
+            "cmd:test",
+            "cmd:reload"
+          ]
+        ]
+      }
+    }
+  },
+  "kit_order": [
+    "kit:DRUIDKIT_STEPS",
+    "kit:DRUIDKIT_TOGGLEMODE",
+    "kit:TOGGLEAUTORUN",
+    "kit:DRUIDKIT_BAGS",
+    "kit:DRUIDKIT_GOTO",
+    "kit:DRUIDKIT_TOGGLEGUIDE",
+    "kit:DRUIDKIT_TAB1",
+    "kit:DRUIDKIT_TAB2",
+    "kit:DRUIDKIT_TAB8"
+  ],
+  "wow_app_names": [
+    "World of Warcraft",
+    "Wow",
+    "WoW Forever"
+  ],
+  "joycon": {
+    "note": "Fallback only (python3 druidpad/druidpad.py --joycon), if WoW's own controller mode doesn't work. One button = one key, held while you hold it.",
+    "buttons": {
+      "a": "3",
+      "b": "2",
+      "x": "4",
+      "y": "1",
+      "dpup": "5",
+      "dpright": "6",
+      "dpdown": "7",
+      "dpleft": "8",
+      "leftshoulder": "F",
+      "rightshoulder": "G",
+      "lefttrigger": "SPACE",
+      "righttrigger": "TAB",
+      "back": "ESCAPE",
+      "start": "`"
+    },
+    "sticks": {
+      "leftx": {
+        "neg": "Q",
+        "pos": "E"
+      },
+      "lefty": {
+        "neg": "W",
+        "pos": "S"
+      },
+      "rightx": {
+        "neg": "A",
+        "pos": "D"
+      }
+    },
+    "deadzone": 0.45
+  }
+}

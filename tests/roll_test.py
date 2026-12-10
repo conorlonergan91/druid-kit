@@ -19,10 +19,11 @@ ITEMS.lth={"Leather Vest","lth",2,15,10,"","",1,"INVTYPE_CHEST",1,200,4,2,1}; ST
 ITEMS.hi={"Future Vest","hi",2,20,15,"","",1,"INVTYPE_CHEST",1,300,4,2,1}; STATS.hi={ITEM_MOD_STAMINA_SHORT=8,RESISTANCE0_NAME=70}
 ITEMS.hib={"Future Coat","hib",2,20,15,"","",1,"INVTYPE_CHEST",1,300,4,2,2}; STATS.hib={ITEM_MOD_STAMINA_SHORT=8,RESISTANCE0_NAME=70}
 ITEMS.far={"Far Vest","far",2,25,17,"","",1,"INVTYPE_CHEST",1,300,4,2,1}; STATS.far={ITEM_MOD_STAMINA_SHORT=9,RESISTANCE0_NAME=75}
+function heal(fn) DruidKitDB=DruidKitDB or {}; DruidKitDB.barMode="heal"; local r=fn(); DruidKitDB.barMode=nil; return r end
 function auto(item, party) PARTY=party or {}; local a,why,pick,au=DruidKitBagsAPI.rollAdvice(item,true,true); return tostring((au and pick==2) and true or false) end
 function advise(item, party) PARTY=party or {}; local a,why=DruidKitBagsAPI.rollAdvice(item,true,true); return a.." | "..why end
 R={
-  advise("robe",{party1="MAGE"}),
+  heal(function() return advise("robe",{party1="MAGE"}) end),
   advise("lth",{party1="ROGUE"}),
   advise("boe",{party1="MAGE"}),
   advise("hi",{}),
@@ -33,6 +34,7 @@ R={
   auto("robe",{party1="MAGE"}),
   auto("boe",{party1="MAGE"}),
   auto("boe",{}),
+  advise("robe",{party1="MAGE"}),
 }
 """)
 from expect import check, done
@@ -42,7 +44,7 @@ for r in R:
     print(" ", r)
 check(
     R[0].startswith("NEED") and "ask in /p" in R[0],
-    "big cloth upgrade with a mage in the party: Need, but ask first",
+    "healing mode: big cloth upgrade with a mage in the party: Need, but ask first",
     R[0],
 )
 check(R[1].startswith("NEED") and "rogue" in R[1], "leather upgrade: Need, and mentions the rogue", R[1])
@@ -59,6 +61,11 @@ check(
 check(R[5].startswith("GREED") and "level 15" in R[5], "BoE gear for later: Greed and ask", R[5])
 check(R[6].startswith("GREED") and "level 17" in R[6], "BoP gear 5 levels away: Greed and ask", R[6])
 check(R[7] == "true", "mail: automatic Greed", R[7])
+check(
+    R[11].startswith("GREED") and "mage" in R[11],
+    "Cat mode: a cloth caster robe is a small upgrade, be nice and Greed",
+    R[11],
+)
 check(R[8] == "false", "an upgrade is never rolled by itself", R[8])
 check(R[9] == "false", "non-upgrade a party member may want: no automatic roll", R[9])
 check(R[10] == "true", "non-upgrade nobody else wears: automatic Greed", R[10])

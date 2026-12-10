@@ -123,6 +123,54 @@ local function rankLocked(link)
   return why and why:find("(you're", 1, true) and why
 end
 
+-- Why an item should go to the bank (nil = keep it in the bags). One rule set for both lists, so an item the bank
+-- check stores is never offered back ("take it out", then "put it back": player, 30 Nov, Dreamer's Leggings).
+local function depositWhy(link, bag, slot)
+  local name, _, q, _, _, _, _, _, _, _, _, classID = API.getInfo(link)
+  if not name then return end
+  local isQuest = API.questInfo(bag, slot)
+  if DruidKit_IsLibraryBook and DruidKit_IsLibraryBook(name) then
+    return "library book: safe here until you visit the Stormwind library"
+  end
+  local later = DruidKit_BankLater and DruidKit_BankLater(name)
+  if later then return later end
+  if DruidKit_Protected and DruidKit_Protected(link, bag, slot) then return end  -- quest needs it: keep in bags
+  if classID == 9 and DruidKit_RecipeCheck then
+    local verdict, skill, need, have = DruidKit_RecipeCheck(link)
+    if verdict == "later" then return ("recipe for %s %d (you're %d)"):format(skill, need, have) end
+  end
+  local why = rankLocked(link)
+  if why then return why end
+  local minLevel = select(5, API.getInfo(link)) or 0
+  if minLevel > (UnitLevel("player") or 0) and API.upgradeFor then
+    local soon, laterSlot = API.upgradeFor(link, nil, true)
+    if soon then return ("for your %s at level %d"):format(laterSlot:lower(), minLevel) end
+  end
+  -- Gear for your other role: store it while you're not using it.
+  local keepWhy, role
+  if DruidKit_GearKeep then keepWhy, role = DruidKit_GearKeep(link) end
+  local mode = DruidKitDB.barMode == "heal" and "heal" or "quest"
+  if keepWhy and role ~= mode and not packing() then   -- in a dungeon you may switch roles: keep both sets
+    return role == "heal" and "healing gear: store while you're in Cat mode" or "Cat gear: store while you heal"
+  end
+  if packing() and not essential(link, bag, slot) then
+    return "not needed in the dungeon: store it, take it back after"
+  end
+  local subID = select(13, API.getInfo(link))
+  local isHerb = classID == 7 and subID == 9
+  -- Player, 30 Nov: "loads of herbs but no recipes that help me level, same with cooking": trade goods
+  -- (herbs, meat, ore...) go to the bank even if a recipe of yours uses them. Cloth stays (bandages).
+  -- On with /dk bank mats on (off goes back to keeping what your recipes use).
+  if not isQuest and classID == 7 and subID ~= 5 and q ~= 0 and DruidKitDB.bankMats == true then
+    return isHerb and "herb: banked while you level (/dk bank mats off keeps them)"
+      or "trade goods: banked while you level (/dk bank mats off keeps them)"
+  end
+  if not isQuest and (classID == 7 or classID == 5) and q ~= 0 and haveReagentData()
+     and not usedFor(name) and (not isHerb or haveAlchemy()) and not (DruidKit_CookKeep and DruidKit_CookKeep(name)) then
+    return isHerb and "for recipes you haven't learned yet" or "none of your recipes use this"
+  end
+end
+
 local function classify()
   local deposit, take = {}, {}
   local freeBags = 0
@@ -132,60 +180,10 @@ local function classify()
       if not link then
         freeBags = freeBags + 1
       else
-        local name, _, q, _, _, _, _, _, _, icon, _, classID = API.getInfo(link)
-        local isQuest = API.questInfo(bag, slot)
-        if name and DruidKit_IsLibraryBook and DruidKit_IsLibraryBook(name) then
-          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-            why = "library book: safe here until you visit the Stormwind library" })
-          name = nil
-        end
-        local later = name and DruidKit_BankLater and DruidKit_BankLater(name)
-        if later then
-          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1, why = later })
-          name = nil
-        end
-        if name and DruidKit_Protected and DruidKit_Protected(link, bag, slot) then name = nil end  -- quest needs it: keep in bags
-        if name and classID == 9 and DruidKit_RecipeCheck then
-          local verdict, skill, need, have = DruidKit_RecipeCheck(link)
-          if verdict == "later" then
-            table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-              why = ("recipe for %s %d (you're %d)"):format(skill, need, have) })
-            name = nil
-          end
-        end
-        local why = name and rankLocked(link)
-        if why then
+        local ok, why = pcall(depositWhy, link, bag, slot)
+        if ok and why then
+          local icon = select(10, API.getInfo(link))
           table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1, why = why })
-          name = nil
-        end
-        local minLevel = select(5, API.getInfo(link)) or 0
-        if name and minLevel > (UnitLevel("player") or 0) and API.upgradeFor then
-          local later, laterSlot = API.upgradeFor(link, nil, true)
-          if later then
-            table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-              why = ("for your %s at level %d"):format(laterSlot:lower(), minLevel) })
-            name = nil
-          end
-        end
-        -- Gear for your other role: store it while you're not using it.
-        local keepWhy, role = DruidKit_GearKeep and DruidKit_GearKeep(link)
-        local mode = DruidKitDB.barMode == "heal" and "heal" or "quest"
-        if name and keepWhy and role ~= mode and not packing() then   -- in a dungeon you may switch roles: keep both sets
-          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-            why = (role == "heal" and "healing gear: store while you quest" or "bear gear: store while you heal") })
-          name = nil
-        end
-        if name and packing() and not essential(link, bag, slot) then
-          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-            why = "not needed in the dungeon: store it, take it back after" })
-          name = nil
-        end
-        local subID = select(13, API.getInfo(link))
-        local isHerb = classID == 7 and subID == 9
-        if name and not isQuest and (classID == 7 or classID == 5) and q ~= 0 and haveReagentData()
-           and not usedFor(name) and (not isHerb or haveAlchemy()) and not (DruidKit_CookKeep and DruidKit_CookKeep(name)) then
-          table.insert(deposit, { bag = bag, slot = slot, link = link, icon = icon, count = count or 1,
-            why = isHerb and "for recipes you haven't learned yet" or "none of your recipes use this" })
         end
       end
     end
@@ -194,17 +192,22 @@ local function classify()
     for slot = 1, (API.numSlots(bag) or 0) do
       local link, count = API.slotInfo(bag, slot)
       local name = link and API.getInfo(link)
-      local stored = name and ((DruidKit_IsLibraryBook and DruidKit_IsLibraryBook(name))
-        or (DruidKit_BankLater and DruidKit_BankLater(name)) or rankLocked(link))
+      -- Stays in the bank: anything the bags side would store again, and Waylaid Crates (only for the Azeroth
+      -- Commerce Authority camp; the game marks them as quest items).
+      local okD, store = true, nil
+      if name then okD, store = pcall(depositWhy, link, bag, slot) end
+      local stored = name and ((okD and store) or name:find("Waylaid", 1, true))
       if link and not stored then
         local _, _, q, _, _, _, _, _, _, icon, _, classID = API.getInfo(link)
         local isQuest, questID, active = API.questInfo(bag, slot)
         local why
         local recipe = name and neededFor(name)
-        local keepWhy, role = DruidKit_GearKeep and DruidKit_GearKeep(link)
+        local keepWhy, role
+        if DruidKit_GearKeep then keepWhy, role = DruidKit_GearKeep(link) end
         local mode = DruidKitDB.barMode == "heal" and "heal" or "quest"
         if name and DruidKit_QuestItems and DruidKit_QuestItems()[name] then why = "your quest needs this"
-        elseif keepWhy and role == mode then why = (mode == "heal" and "healing set: you're in healing mode" or "questing set: you're questing")
+        elseif keepWhy and role == mode then why = (mode == "heal" and "healing set: you're in healing mode" or "Cat set: you're in Cat mode")
+        elseif keepWhy then why = nil   -- the other role's gear: it stays in the bank
         elseif recipe then why = "for " .. recipe
         elseif isQuest and (active or not questID) then why = "quest item"
         elseif classID == 0 then why = "potion, food or bandage: handy while questing"
@@ -220,6 +223,26 @@ local function classify()
     end
   end
   return deposit, take, freeBags
+end
+-- What the bank check would store, for the bag check to show anywhere (not only at a banker).
+DruidKit_BankPlan = function()
+  if not API then return {} end
+  local ok, deposit = pcall(classify)
+  return ok and deposit or {}
+end
+
+-- The bank's gear, as last seen at a banker: the bag check counts it when choosing which spare piece to keep.
+DruidKit_CacheBank = function()
+  if not API then return end
+  local links = {}
+  for _, bag in ipairs(bankBags()) do
+    for slot = 1, (API.numSlots(bag) or 0) do
+      local link = API.slotInfo(bag, slot)
+      local equipLoc = link and select(9, API.getInfo(link))
+      if equipLoc and equipLoc ~= "" then links[#links + 1] = link end
+    end
+  end
+  DruidKitDB.bankCache = { at = time and time() or 0, links = links }
 end
 
 -- Panel --------------------------------------------------------------------------------------
@@ -305,6 +328,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
   if e == "TRADE_SKILL_SHOW" or e == "TRADE_SKILL_UPDATE" then
     pcall(learnReagents)
   elseif e == "BANKFRAME_OPENED" then
+    pcall(DruidKit_CacheBank)
     if not panel then build() end
     panel:Show()
     pcall(refresh)
@@ -312,7 +336,7 @@ ev:SetScript("OnEvent", function(_, e, a1)
     if panel then panel:Hide() end
   elseif panel and panel:IsShown() and not pending then
     pending = true
-    C_Timer.After(0.5, function() pending = false; pcall(refresh) end)
+    C_Timer.After(0.5, function() pending = false; pcall(DruidKit_CacheBank); pcall(refresh) end)
   end
 end)
 
@@ -320,6 +344,14 @@ end)
 do
   local prev = DruidKit_HelperCommand
   DruidKit_HelperCommand = function(cmd, rest)
+    if cmd == "bank" and (rest or ""):lower():match("^mats") then
+      local off = (rest or ""):lower():find("off")
+      DruidKitDB.bankMats = not off
+      print("|cff7fd35bDruid Kit:|r trade goods (herbs, meat, ore) " .. (off
+        and "stay in your bags when a recipe of yours uses them." or "go to the bank while you level. /dk bank mats off to keep them."))
+      if refresh then pcall(refresh) end
+      return true
+    end
     if cmd == "pack" then
       rest = (rest or ""):lower()
       DruidKitDB.packDungeon = not (rest == "off")
